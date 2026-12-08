@@ -1,0 +1,18 @@
+# MIAM sur Netlify : le site va dans dist, la sauvegarde des comptes dans netlify/functions.
+[build]
+  command = "rm -rf dist && mkdir dist && cp -r *.html *.css sw.js *.webmanifest *.png js data vendor dist/"
+  publish = "dist"
+
+[functions]
+  node_bundler = "esbuild"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    Permissions-Policy = "camera=(self), microphone=(), geolocation=()"

@@ -1,7 +1,7 @@
 {
   "name": "MIAM",
   "short_name": "MIAM",
-  "description": "Journal alimentaire gratuit, sans compte et sans publicité.",
+  "description": "Journal alimentaire gratuit, sans publicité.",
   "lang": "fr",
   "id": "./",
   "start_url": "./",

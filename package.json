@@ -1,0 +1,9 @@
+{
+  "name": "miam",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12",
+    "@netlify/identity": "^2.0.1"
+  }
+}

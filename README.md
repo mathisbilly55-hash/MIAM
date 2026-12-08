@@ -1,14 +1,21 @@
 # MIAM
 
-Journal alimentaire gratuit : repas, poids, sommeil, statistiques. Sans compte, sans publicité, utilisable sans réseau.
+Journal alimentaire gratuit : repas, poids, sommeil, statistiques. Sans publicité, utilisable sans réseau, avec ou sans compte.
 
-## Mettre MIAM en ligne
+## En ligne
 
-1. Ouvre ce dépôt sur GitHub, puis **Settings** > **Pages**.
-2. Sous « Branch », choisis **main** et **/ (root)**, puis **Save**.
-3. Attends deux minutes : l'adresse s'affiche en haut de la page, du type `https://TON-COMPTE.github.io/MIAM/`.
+- Adresse principale : **https://mon-miam.netlify.app** (Netlify). Les comptes et la sauvegarde y sont gérés.
+- Ancienne adresse : https://mathisbilly55-hash.github.io/MIAM/ (GitHub Pages). Elle utilise les mêmes comptes.
 
-Le dépôt doit rester **public** (GitHub Pages gratuit). Il ne contient que le code : tes données restent sur ton téléphone.
+Chaque modification de ce dépôt met les deux adresses à jour. Sur Netlify, une mise en ligne coûte 15 crédits sur les 300 gratuits du mois : mettre `[skip netlify]` dans le message d'un envoi évite d'en dépenser une pour rien.
+
+Ce dépôt est public et ne contient que le code. Les données des comptes sont dans l'espace privé du projet Netlify (Blobs, espace `journaux`).
+
+## Comptes
+
+- Inscription avec adresse mail et mot de passe (Netlify Identity). Les mots de passe ne passent jamais par le code de MIAM côté serveur.
+- Pour voir ou retirer un compte : Netlify, projet `mon-miam`, **Identity**.
+- Pour donner le titre d'administrateur : **Identity**, ouvrir le compte, rôle `admin`.
 
 ## Installer sur l'iPhone
 
@@ -19,7 +26,7 @@ Le dépôt doit rester **public** (GitHub Pages gratuit). Il ne contient que le 
 
 ## Sauvegarde automatique sur tous tes appareils
 
-À faire une seule fois, dans MIAM : **Profil > Sauvegarde automatique**. L'application guide pas à pas (un dépôt **privé** `miam-data` et un jeton limité à ce dépôt). Ensuite, chaque appareil se relie en scannant un QR code.
+Dans MIAM : **Profil > Mon compte**. Avec le même compte sur chaque appareil, tout se sauvegarde et se retrouve seul. La sauvegarde dans un dépôt GitHub privé reste possible pour qui n'a pas de compte (**Profil > Sauvegarde automatique**).
 
 ## Le logo
 

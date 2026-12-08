@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" class="shell">
 <head>
 <meta charset="utf-8">
 <title>MIAM</title>
 <meta name="claude:search" content="MIAM, journal alimentaire en français. On note ses repas, son poids et son sommeil, on suit calories et macronutriments, avec 3 286 aliments de base hors connexion. Noir ou clair avec orange vif, barre de calories croquée. Compteur de calories, suivi nutrition.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://api.github.com https://world.openfoodfacts.org https://search.openfoodfacts.org; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://mon-miam.netlify.app https://api.github.com https://world.openfoodfacts.org https://search.openfoodfacts.org; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="MIAM, journal alimentaire gratuit.">
 <meta name="theme-color" content="#000000">
@@ -15,7 +15,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="MIAM">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="./manifest.webmanifest">
 <script src="./js/theme.js"></script>
@@ -26,6 +26,8 @@
 <link rel="modulepreload" href="./js/calc.js">
 <link rel="modulepreload" href="./js/state.js">
 <link rel="modulepreload" href="./js/sync.js">
+<link rel="modulepreload" href="./js/account.js">
+<link rel="modulepreload" href="./js/login.js">
 <link rel="modulepreload" href="./js/add.js">
 <link rel="modulepreload" href="./js/journal.js">
 <link rel="modulepreload" href="./js/stats.js">
