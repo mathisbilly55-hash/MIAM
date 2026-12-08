@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>MIAM</title>
+<meta name="claude:search" content="MIAM, journal alimentaire en français. On note ses repas, son poids et son sommeil, on suit calories et macronutriments, avec 3 286 aliments de base hors connexion. Noir ou clair avec orange vif, barre de calories croquée. Compteur de calories, suivi nutrition.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://api.github.com https://world.openfoodfacts.org https://search.openfoodfacts.org; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="MIAM, journal alimentaire gratuit.">
+<meta name="theme-color" content="#000000">
+<!-- Icône de l'écran d'accueil iPhone : le M croqué, à la taille exacte demandée par Apple -->
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=2">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MIAM">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="./manifest.webmanifest">
+<script src="./js/theme.js"></script>
+<link rel="stylesheet" href="./style.css">
+<link rel="modulepreload" href="./js/app.js">
+<link rel="modulepreload" href="./js/ui.js">
+<link rel="modulepreload" href="./js/db.js">
+<link rel="modulepreload" href="./js/calc.js">
+<link rel="modulepreload" href="./js/state.js">
+<link rel="modulepreload" href="./js/sync.js">
+<link rel="modulepreload" href="./js/add.js">
+<link rel="modulepreload" href="./js/journal.js">
+<link rel="modulepreload" href="./js/stats.js">
+<link rel="modulepreload" href="./js/foods.js">
+<link rel="modulepreload" href="./js/profile.js">
+</head>
+<body>
+<div id="app">
+  <header id="top"><img src="./logo.png" alt="" width="30" height="30"><span>MIAM</span><button id="sync" type="button" aria-label="Sauvegarde automatique"></button></header>
+  <main id="main"><p class="boot">Ouverture de MIAM...</p></main>
+  <nav id="nav" aria-label="Navigation"></nav>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript><p class="boot">MIAM a besoin de JavaScript pour fonctionner.</p></noscript>
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>

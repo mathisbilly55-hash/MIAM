@@ -1,0 +1,58 @@
+# MIAM
+
+Journal alimentaire gratuit : repas, poids, sommeil, statistiques. Sans compte, sans publicité, utilisable sans réseau.
+
+## Mettre MIAM en ligne
+
+1. Ouvre ce dépôt sur GitHub, puis **Settings** > **Pages**.
+2. Sous « Branch », choisis **main** et **/ (root)**, puis **Save**.
+3. Attends deux minutes : l'adresse s'affiche en haut de la page, du type `https://TON-COMPTE.github.io/MIAM/`.
+
+Le dépôt doit rester **public** (GitHub Pages gratuit). Il ne contient que le code : tes données restent sur ton téléphone.
+
+## Installer sur l'iPhone
+
+1. Ouvre l'adresse dans **Safari**.
+2. Appuie sur **Partager** (parfois derrière les trois points), puis **Sur l'écran d'accueil**.
+3. Laisse activée l'option d'ouverture en app web, puis **Ajouter**.
+4. Ouvre MIAM depuis sa nouvelle icône. Fais-le **avant** de noter ton premier repas.
+
+## Sauvegarde automatique sur tous tes appareils
+
+À faire une seule fois, dans MIAM : **Profil > Sauvegarde automatique**. L'application guide pas à pas (un dépôt **privé** `miam-data` et un jeton limité à ce dépôt). Ensuite, chaque appareil se relie en scannant un QR code.
+
+## Le logo
+
+Le M croqué est déjà en place, dans l'application et comme icône de l'écran d'accueil.
+
+Pour le changer un jour, remplace ces fichiers sur GitHub en gardant les mêmes noms. Images PNG carrées, sans fond transparent :
+
+| Fichier | Taille | Où il apparaît |
+|---|---|---|
+| `apple-touch-icon.png` | 180 x 180 | Icône de l'iPhone |
+| `logo.png` | 1024 x 1024 | Dans l'application |
+| `icon-192.png`, `icon-512.png`, `icon-maskable.png` | 192, 512, 512 | Android et ordinateur |
+
+L'iPhone garde l'icône du jour de l'installation : pour voir la nouvelle, supprime MIAM de l'écran puis réinstalle-la. **Active d'abord la sauvegarde automatique**, car supprimer l'icône efface les données du téléphone.
+
+## En cas de problème
+
+| Problème | Solution |
+|---|---|
+| Page 404 | Attends quelques minutes, puis vérifie Settings > Pages |
+| Écran noir | Vérifie que les dossiers `js`, `data` et `vendor` sont bien en ligne |
+| Ancienne version | Ferme MIAM complètement, rouvre-la, appuie sur « Mettre à jour » |
+| Caméra refusée | Réglages > Apps > Safari > Appareil photo > Autoriser |
+| Jeton GitHub expiré | Profil > Sauvegarde automatique > Arrêter sur cet appareil, puis recommence |
+
+## Vérifier les calculs
+
+Ouvre `tests.html` à la même adresse.
+
+## Sources et licences
+
+- Aliments de base : Anses, table de composition nutritionnelle Ciqual 2025 (doi 10.57745/RDMHWY), Licence Ouverte Etalab 2.0. Données converties, sans les aliments infantiles ni ceux sans valeurs complètes. « Traces » est compté 0 et « < X » est compté X.
+- Produits emballés : [Open Food Facts](https://fr.openfoodfacts.org), licence ODbL.
+- Lecteur de codes-barres : barcode-detector 3.2.5 et zxing-wasm 3.1.8 (licence MIT), qrcode-generator 2.0.4 (licence MIT), zxing-cpp (Apache 2.0).
+
+MIAM est une application d'information. Elle ne remplace pas l'avis d'un professionnel de santé.
