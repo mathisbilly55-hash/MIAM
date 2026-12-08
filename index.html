@@ -15,7 +15,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="MIAM">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="./manifest.webmanifest">
 <script src="./js/theme.js"></script>
@@ -28,6 +28,10 @@
 <link rel="modulepreload" href="./js/sync.js">
 <link rel="modulepreload" href="./js/account.js">
 <link rel="modulepreload" href="./js/login.js">
+<link rel="modulepreload" href="./js/sfx.js">
+<link rel="modulepreload" href="./js/wheel.js">
+<link rel="modulepreload" href="./js/photo.js">
+<link rel="modulepreload" href="./js/gold.js">
 <link rel="modulepreload" href="./js/add.js">
 <link rel="modulepreload" href="./js/journal.js">
 <link rel="modulepreload" href="./js/stats.js">
@@ -36,7 +40,7 @@
 </head>
 <body>
 <div id="app">
-  <header id="top"><img src="./logo.png" alt="" width="30" height="30"><span>MIAM</span><button id="sync" type="button" aria-label="Sauvegarde automatique"></button></header>
+  <header id="top"><img src="./logo.png" alt="" width="30" height="30"><span>MIAM</span><button id="sync" type="button" aria-label="Sauvegarde automatique"></button><button id="me" type="button" aria-label="Mon profil"></button></header>
   <main id="main"><p class="boot">Ouverture de MIAM...</p></main>
   <nav id="nav" aria-label="Navigation"></nav>
 </div>

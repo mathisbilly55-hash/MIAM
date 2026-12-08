@@ -15,6 +15,7 @@ Ce dépôt est public et ne contient que le code. Les données des comptes sont 
 
 - Inscription avec adresse mail et mot de passe (Netlify Identity). Les mots de passe ne passent jamais par le code de MIAM côté serveur.
 - Pour voir ou retirer un compte : Netlify, projet `mon-miam`, **Identity**.
+- Mails en français (code à 6 chiffres) : dans Netlify, **Project configuration > Environment variables**, ajouter `MAIL_USER` (adresse Gmail qui envoie) et `MAIL_PASS` (mot de passe d'application de ce compte Google), puis relancer une mise en ligne. Sans ces réglages, Netlify envoie ses propres mails, en anglais.
 - Pour donner le titre d'administrateur : **Identity**, ouvrir le compte, rôle `admin`.
 
 ## Installer sur l'iPhone

@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@netlify/blobs": "^11.1.12",
-    "@netlify/identity": "^2.0.1"
+    "@netlify/identity": "^2.0.1",
+    "nodemailer": "^10.6.5"
   }
 }

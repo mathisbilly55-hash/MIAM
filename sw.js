@@ -1,12 +1,14 @@
 // MIAM - fonctionnement hors connexion. Changer V à chaque nouvelle version du code.
-const V = 'miam-1.5.0';
+const V = 'miam-1.6.0';
 const SHELL = ['./', './style.css', './manifest.webmanifest', './tests.html', './data/ciqual.json',
-  ...['theme', 'app', 'ui', 'db', 'calc', 'state', 'add', 'journal', 'stats', 'foods', 'profile', 'off', 'scan', 'sync', 'account', 'login', 'tests'].map(f => `./js/${f}.js`)];
+  ...['theme', 'app', 'ui', 'db', 'calc', 'state', 'add', 'journal', 'stats', 'foods', 'profile', 'off', 'scan', 'sync', 'account', 'login', 'sfx', 'wheel', 'photo', 'gold', 'tests'].map(f => `./js/${f}.js`)];
 const LAZY = ['./logo.png', './apple-touch-icon.png', './icon-192.png', './icon-512.png', './vendor/barcode-detector.js', './vendor/zxing_reader.wasm', './vendor/qrcode.js'];
 self.addEventListener('install', e => e.waitUntil((async () => {
+  // La nouvelle version remplace l'ancienne toute seule. La page se recharge d'elle-même, hors saisie en cours.
   const c = await caches.open(V);
   await c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })));
   await Promise.allSettled(LAZY.map(u => c.add(new Request(u, { cache: 'reload' }))));
+  await self.skipWaiting();
 })()));
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('miam-') && k !== V) await caches.delete(k);
