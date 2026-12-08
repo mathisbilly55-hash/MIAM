@@ -5,6 +5,8 @@ import * as db from './db.js';
 import * as C from './calc.js';
 import * as S from './state.js';
 import * as G from './sync.js';
+import * as A from './account.js';
+import { openAccount, openAuth } from './login.js';
 
 const redraw = () => document.dispatchEvent(new Event('miam'));
 export const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -15,7 +17,7 @@ const logo = size => h('img', { src: './logo.png', alt: 'Logo MIAM', width: size
 function bodyForm(p) {
   const now = S.lastKg();
   const f = {
-    name: text(p.name ?? S.ADMIN, { maxlength: 40, autocomplete: 'given-name' }), sex: seg([['F', 'Femme'], ['H', 'Homme']], p.sex, null, 'Sexe biologique'),
+    name: text(p.name || '', { maxlength: 40, autocomplete: 'given-name' }), sex: seg([['F', 'Femme'], ['H', 'Homme']], p.sex, null, 'Sexe biologique'),
     birth: h('input', { type: 'date', class: 'in', value: p.birth || '', max: S.today(), min: '1910-01-01' }), height: numIn(p.height), kg: numIn(now), fat: numIn(p.bodyfat),
     act: h('select', { class: 'in' }, [[1.2, 'Sédentaire : bureau, pas de sport'], [1.375, 'Légère : 1 à 3 séances par semaine'], [1.55, 'Modérée : 3 à 5 séances'], [1.725, 'Soutenue : 6 à 7 séances'], [1.9, 'Très soutenue : deux fois par jour']].map(([v, t]) => h('option', { value: v, selected: v === (p.activity || 1.2) }, t))),
   };
@@ -26,13 +28,13 @@ function bodyForm(p) {
       const e = !f.sex.value ? 'Choisis un sexe biologique.' : !(age >= 5 && age < 115) ? 'Indique ta date de naissance.' : !(height > 90 && height < 250) ? 'Indique ta taille en centimètres, par exemple 178.' : !(kg > 25 && kg < 350) ? 'Indique ton poids en kilos.' : fat !== null && !(fat >= 3 && fat <= 65) ? 'La masse grasse doit être entre 3 et 65 %.' : '';
       err.textContent = e; if (e) return null;
       const same = p.sex === f.sex.value && p.height === height && p.birth === f.birth.value && p.activity === Number(f.act.value);
-      return { kg: Math.round(kg * 10) / 10, p: { name: f.name.value.trim() || S.ADMIN, sex: f.sex.value, birth: f.birth.value, height, bodyfat: fat, activity: Number(f.act.value), ...(same ? {} : { tdee: null, tdeeAt: null }) } };
+      return { kg: Math.round(kg * 10) / 10, p: { name: f.name.value.trim(), sex: f.sex.value, birth: f.birth.value, height, bodyfat: fat, activity: Number(f.act.value), ...(same ? {} : { tdee: null, tdeeAt: null }) } };
     } };
 }
 const HEALTH = [['pregnant', 'Grossesse ou allaitement'], ['ed', 'Trouble alimentaire, actuel ou passé'], ['medical', 'Diabète traité, maladie rénale ou autre suivi médical']];
 function healthForm(p) {
   const v = { ...(p.health || {}) };
-  return { el: [h('p', { class: 'lead' }, 'MIAM adapte ses propositions. Ces réponses restent sur ton appareil et dans ta sauvegarde privée.'), ...HEALTH.map(([k, t]) => toggle(t, v[k], x => { v[k] = x; })), h('p', { class: 'hint' }, 'Si tu préfères ne pas répondre, MIAM reste sur une cible de maintien et ne propose pas le jeûne.')], read: () => ({ ...v, answered: true }) };
+  return { el: [h('p', { class: 'lead' }, 'MIAM adapte ses propositions. Ces réponses restent sur ton appareil et dans ta sauvegarde.'), ...HEALTH.map(([k, t]) => toggle(t, v[k], x => { v[k] = x; })), h('p', { class: 'hint' }, 'Si tu préfères ne pas répondre, MIAM reste sur une cible de maintien et ne propose pas le jeûne.')], read: () => ({ ...v, answered: true }) };
 }
 function applyHealth(health) {
   const p = S.profile(), was = !!p.health?.ed;
@@ -118,12 +120,14 @@ function openBackup() {
 const ago = iso => { const m = Math.floor((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? 'à l\'instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.floor(m / 60)} h` : `le ${new Date(iso).toLocaleDateString('fr-FR')}`; };
 export function syncText() {
   if (!G.cfg()) return 'À activer, une seule fois';
+  if (A.session()?.ended) return 'Reconnecte-toi';
   return G.state.error || (G.state.busy ? 'Envoi en cours...' : db.settings().lastSync ? `À jour, ${ago(db.settings().lastSync)}` : 'En attente');
 }
 const link = (t, u) => h('a', { href: u, target: '_blank', rel: 'noopener' }, t);
 export function openSync() {
-  const c = G.cfg();
-  if (!c) return openConnect();
+  if (A.session()) return openAccount();
+  const c = G.github();
+  if (!c) { const ch = sheet({ title: 'Sauvegarde automatique', body: [h('p', { class: 'lead' }, 'Avec un compte, tes données se sauvegardent toutes seules et te suivent sur tous tes appareils.'), btn('Créer un compte', () => { ch.close(); openAuth('signup'); }, 'primary'), btn('Se connecter', () => { ch.close(); openAuth('login'); }), btn('Utiliser mon dépôt GitHub', () => { ch.close(); openConnect(); }, 'ghost')] }); return; }
   const st = h('p', { class: 'lead', role: 'status' }), draw = () => { st.textContent = syncText(); };
   const off = G.onState(draw); draw();
   const sh = sheet({ title: 'Sauvegarde automatique', onClose: () => off(), body: [st, h('p', { class: 'hint' }, `Chaque changement part tout seul vers ${c.owner}/${c.repo}, ton dépôt privé. Tes autres appareils le reçoivent en une minute environ.`), btn('Relier un autre appareil', openPair, 'primary', 'share'), btn('Synchroniser maintenant', () => G.now(), '', 'sync'),
@@ -133,7 +137,7 @@ export function openSync() {
 async function openPair() {
   if (!await ask('Relier un autre appareil', 'Le QR code qui va s\'afficher donne accès à tes données. Ne le montre et ne l\'envoie à personne.', 'Afficher')) return;
   if (!window.qrcode) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = './vendor/qrcode.js'; s.onload = ok; s.onerror = ko; document.head.append(s); }).catch(() => {});
-  const code = G.pairCode(), body = [h('ol', { class: 'steps' }, h('li', null, 'Ouvre MIAM sur l\'autre appareil.'), h('li', null, 'Choisis « J\'ai déjà MIAM », ou Profil puis Sauvegarde automatique.'), h('li', null, 'Scanne ce QR code.'))];
+  const code = G.pairCode(), body = [h('ol', { class: 'steps' }, h('li', null, 'Ouvre MIAM sur l\'autre appareil.'), h('li', null, 'Profil, Sauvegarde automatique, Utiliser mon dépôt GitHub, puis Je l\'ai déjà activée.'), h('li', null, 'Scanne ce QR code.'))];
   if (window.qrcode) {
     const q = window.qrcode(0, 'M'); q.addData(code); q.make();
     const n = q.getModuleCount(); let d = ''; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
@@ -189,8 +193,8 @@ function themeHours() {
   from.addEventListener('change', save); to.addEventListener('change', save);
   return h('div', { class: 'theme-h' }, h('div', { class: 'grid2' }, field('Clair à partir de', from), field('Sombre à partir de', to)), err);
 }
-const openPrivacy = () => sheet({ title: 'Vie privée', body: [
-  'Tes repas, ton poids, ton sommeil et tes réponses santé sont enregistrés sur cet appareil.', 'Personne d\'autre n\'y accède : MIAM n\'a ni serveur, ni publicité, ni statistiques d\'usage.', 'Quand tu scannes ou cherches en ligne, seul le code-barres ou le mot cherché est envoyé à Open Food Facts.', 'Si tu actives la sauvegarde automatique, une copie va dans ton dépôt privé. GitHub garde les anciennes versions : pour tout effacer, supprime ce dépôt.', 'Les images de la caméra ne quittent jamais le téléphone.'].map(t => h('p', { class: 'lead' }, t)) });
+export const openPrivacy = () => sheet({ title: 'Vie privée', body: [
+  'Tes repas, ton poids, ton sommeil et tes réponses santé sont enregistrés sur cet appareil.', 'Sans compte, ils n\'en sortent pas. MIAM n\'a ni publicité, ni statistiques d\'usage.', 'Avec un compte, une copie est gardée chez Netlify, l\'hébergeur de MIAM, dans un espace propre à chaque compte. La personne qui administre le site pourrait techniquement y accéder. Le mot de passe, lui, n\'est visible par personne.', 'Tu peux supprimer ton compte et toutes ses données à tout moment : Profil, Mon compte.', 'Quand tu scannes ou cherches en ligne, seul le code-barres ou le mot cherché est envoyé à Open Food Facts.', 'Si tu utilises plutôt ton dépôt GitHub, la copie va dans ce dépôt privé. GitHub garde les anciennes versions : pour tout effacer, supprime ce dépôt.', 'Les images de la caméra ne quittent jamais le téléphone.'].map(t => h('p', { class: 'lead' }, t)) });
 const openAbout = () => sheet({ title: 'À propos de MIAM', body: [h('div', { class: 'center' }, logo(88)), h('p', { class: 'lead' }, 'Application d\'information. Ne remplace pas l\'avis d\'un professionnel de santé.'), h('p', { class: 'hint' }, `Version ${S.VERSION}. Aliments de base : Anses, table Ciqual 2025 (Licence Ouverte). Produits : Open Food Facts (ODbL). Lecteur de codes-barres : ZXing.`), framed ? null : btn('Vérifier les calculs', () => { location.href = './tests.html'; }, 'ghost')] });
 async function openOffTest() {
   const box = h('div', { role: 'status' }); sheet({ title: 'Test Open Food Facts', body: [box] });
@@ -208,12 +212,13 @@ async function wipe() {
 export function view() {
   const p = S.profile(), t = S.targetFor(S.today()), sf = S.safe(), st = db.settings();
   const end = h('select', { class: 'in mini', 'aria-label': 'Ma journée se termine à', onChange: e => { db.saveSettings({ dayEnd: Number(e.target.value) }); S.ui.day = S.today(); redraw(); } }, [0, 1, 2, 3, 4, 5].map(x => h('option', { value: x, selected: (st.dayEnd || 0) === x }, x ? `${x} h du matin` : 'minuit')));
+  const admin = A.session() ? A.isAdmin() : !!G.github();
   const g = { lose: 'Perdre', keep: 'Maintenir', gain: 'Prendre' }[p.goal || 'keep'];
-  return [h('section', { class: 'me' }, h('h1', null, p.name || S.ADMIN), h('p', { class: 'hint' }, 'Administrateur')),
+  return [h('section', { class: 'me' }, h('h1', null, p.name || (admin && !A.session() ? 'Mathis' : 'Mon profil')), admin ? h('p', { class: 'hint' }, 'Administrateur') : null),
     h('div', { class: 'rows' }, row('profile', 'Mes informations', p.height ? `${fmt(p.height)} cm` + (S.noNum() || !S.lastKg() ? '' : `, ${fmt(S.lastKg(), 1)} kg`) : 'À compléter', openBody), row('target', 'Ma cible', !sf.canTarget ? 'Non calculée' : t && !S.noNum() ? `${g}, ${fmt(t.kcal)} kcal par jour` : t ? g : 'À calculer', openTarget), row('heart', 'Santé', sf.answered ? 'Réponses enregistrées' : 'Quelques questions pour t\'éviter les mauvais conseils', openHealth), row('clock', 'Jeûne', p.fasting && sf.canFast ? `${p.fastHours || 14} h` : 'Désactivé', openFasting), row('bell', 'Rappels', 'Dans ton calendrier', openReminders)),
-    h('div', { class: 'rows' }, row('sync', 'Sauvegarde automatique', syncText(), openSync), row('save', 'Copie de secours', 'Fichier, en plus', openBackup), row('search', 'Tester Open Food Facts', 'Vérifie la recherche de produits en ligne', openOffTest)),
+    h('div', { class: 'rows' }, row('lock', 'Mon compte', A.session() ? A.session().email : 'Se connecter ou créer un compte', openAccount), row('sync', 'Sauvegarde automatique', syncText(), openSync), row('save', 'Copie de secours', 'Fichier, en plus', openBackup), row('search', 'Tester Open Food Facts', 'Vérifie la recherche de produits en ligne', openOffTest)),
     h('div', { class: 'rows' }, h('div', { class: 'row theme' }, h('span', { class: 'row-i' }, icon('sun')), h('span', { class: 'row-t' }, 'Thème'), seg([['dark', 'Sombre'], ['light', 'Clair'], ['auto', 'Auto']], window.miamTheme.get(), v => { window.miamTheme.set(v); redraw(); }, 'Thème'), themeHours()), toggle('Mode sans chiffres', S.noNum(), v => db.put('profile', { ...S.profile(), noNumbers: v }), 'Cache les calories, les macros et le poids'), h('div', { class: 'row' }, h('span', { class: 'row-t' }, 'Ma journée se termine à'), end)),
-    h('div', { class: 'rows' }, row('lock', 'Vie privée', null, openPrivacy), row('info', 'À propos', `MIAM ${S.VERSION}`, openAbout), row('trash', 'Effacer toutes mes données', null, wipe))];
+    h('div', { class: 'rows' }, row('lock', 'Vie privée', null, openPrivacy), row('info', 'À propos', `MIAM ${S.VERSION}`, openAbout), A.session() ? null : row('trash', 'Effacer toutes mes données', null, wipe))];
 }
 
 /* ---------- Premier lancement ---------- */
@@ -221,18 +226,14 @@ export function installHelp() {
   return isIOS ? h('ol', { class: 'steps' }, h('li', null, 'Dans Safari, appuie sur ', h('strong', null, 'Partager'), ' ', icon('share', 18), ' (parfois caché derrière les trois points)'), h('li', null, 'Fais défiler et choisis ', h('strong', null, 'Sur l\'écran d\'accueil')), h('li', null, 'Laisse activée l\'option d\'ouverture en app web, puis ', h('strong', null, 'Ajouter')), h('li', null, 'Ouvre MIAM depuis son icône orange'))
     : h('ol', { class: 'steps' }, h('li', null, 'Ouvre le menu de Chrome'), h('li', null, 'Choisis ', h('strong', null, 'Installer l\'application')));
 }
-export function onboard() {
-  const sh = sheet({ title: 'Bienvenue', full: true, locked: true, body: '', foot: btn('') });
-  const title = t => { sh.head.querySelector('h2').textContent = t; sh.body.scrollTop = 0; };
-  const finish = () => { db.saveSettings({ welcomed: true, firstUse: new Date().toISOString() }); sh.close(); redraw(); };
-  const start = () => {
-    title('Bienvenue');
-    const need = !standalone() && !framed && /iP(hone|ad|od)|Android/.test(navigator.userAgent);
-    sh.setBody(h('div', { class: 'welcome' }, logo(120), h('p', { class: 'wname' }, 'MIAM'), h('p', { class: 'lead' }, `Bonjour ${S.profile().name || S.ADMIN}. Note tes repas en quelques secondes, même sans réseau.`), framed ? h('p', { class: 'hint' }, 'Ceci est un aperçu : la caméra, la recherche en ligne et les sauvegardes marchent une fois MIAM sur GitHub.') : null), need ? h('div', { class: 'card pad' }, h('h3', null, 'D\'abord, installe MIAM'), installHelp(), h('p', { class: 'hint' }, 'C\'est important : les données notées dans le navigateur ne suivent pas dans l\'application installée, et le téléphone peut les effacer.')) : null);
-    sh.setFoot(btn(need ? 'Continuer sans installer' : 'Commencer', body, need ? '' : 'primary'), btn('J\'ai déjà MIAM sur un autre appareil', () => openJoin(finish), 'ghost'));
-  };
-  const body = () => { title('Tes informations'); const f = bodyForm(S.profile()); sh.setBody(f.el); sh.setFoot(btn('Continuer', () => { const r = f.read(); if (r) { saveBody(r); health(); } }, 'primary'), btn('Passer, juste le journal', finish, 'ghost')); };
+// Questions du départ. done est appelé à la fin, ou si la personne préfère commencer tout de suite.
+export function steps(done) {
+  const sh = sheet({ title: 'Tes informations', full: true, locked: true, body: '', foot: btn('') });
+  const title = x => { sh.head.querySelector('h2').textContent = x; sh.body.scrollTop = 0; };
+  const end = () => { sh.close(); done(); };
   const health = () => { title('Ta santé'); const f = healthForm(S.profile()); sh.setBody(f.el); sh.setFoot(btn('Continuer', () => { applyHealth(f.read()); target(); }, 'primary'), btn('Ne pas répondre', target, 'ghost')); };
-  const target = () => { title('Ta cible'); const f = targetForm(S.profile()); sh.setBody(f.el); sh.setFoot(btn('C\'est parti', () => { const { d, t } = f.read(); db.put('profile', { ...S.profile(), ...d }); if (!t.none) S.saveTarget(t); finish(); }, 'primary')); };
-  start();
+  const target = () => { title('Ta cible'); const f = targetForm(S.profile()); sh.setBody(f.el); sh.setFoot(btn('C\'est parti', () => { const { d, t } = f.read(); db.put('profile', { ...S.profile(), ...d }); if (!t.none) S.saveTarget(t); end(); }, 'primary')); };
+  const f = bodyForm(S.profile());
+  sh.setBody(f.el);
+  sh.setFoot(btn('Continuer', () => { const r = f.read(); if (r) { saveBody(r); health(); } }, 'primary'), btn('Passer, juste le journal', end, 'ghost'));
 }

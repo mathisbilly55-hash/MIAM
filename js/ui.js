@@ -124,11 +124,13 @@ export function ask(title, message, okLabel, danger) {
     const sh = sheet({ title, body: h('p', { class: 'lead' }, message), foot: [btn(okLabel, () => { v = true; sh.close(); }, danger ? 'danger' : 'primary'), btn('Annuler', () => sh.close(), 'ghost')], onClose: () => done(v) });
   });
 }
+// Nom court d'un aliment, pour les petits messages : « Crème brûlée », sans la marque ni les détails.
+export const brief = n => { const t = String(n).split(/,| - | \(/)[0].trim() || String(n); if (t.length <= 26) return t; let s = ''; for (const w of t.split(' ')) { if ((s + ' ' + w).length > 25) break; s += (s ? ' ' : '') + w; } return (s || t.slice(0, 24)).replace(/( (à|a|au|aux|de|du|des|et|en|la|le|les|l'|d'|avec|sans))+$/i, '') + '…'; };
 let toastTimer;
 export function toast(msg, label, fn) {
   const box = document.getElementById('toast');
   clearTimeout(toastTimer);
-  box.replaceChildren(h('div', { class: 'toast' }, h('span', null, msg), label ? h('button', { onClick: () => { box.replaceChildren(); fn(); } }, label) : null));
+  box.replaceChildren(h('div', { class: 'toast' + (label ? ' act' : '') }, h('span', null, msg), label ? h('button', { onClick: () => { box.replaceChildren(); fn(); } }, label) : null));
   toastTimer = setTimeout(() => box.replaceChildren(), 6000);
 }
 /* ---------- Fichiers : partage iPhone, sinon téléchargement ---------- */

@@ -1,12 +1,12 @@
 // MIAM - onglet Aliments.
-import { h, icon, btn, iconBtn, seg, fmt, toast } from './ui.js';
+import { h, icon, btn, iconBtn, seg, fmt, toast, brief } from './ui.js';
 import * as db from './db.js';
 import * as S from './state.js';
 import * as A from './add.js';
 const redraw = () => document.dispatchEvent(new Event('miam'));
 const add = f => A.openQty(f, { meal: S.mealNow(), day: S.addDay() });
 const byName = (a, b) => a.name.localeCompare(b.name, 'fr');
-const remove = (store, r) => { db.del(store, r.id); toast(`Supprimé : ${r.name}`, 'Annuler', () => db.put(store, r)); };
+const remove = (store, r) => { db.del(store, r.id); toast(`Supprimé : ${brief(r.name)}`, 'Annuler', () => db.put(store, r)); };
 const simple = (title, sub, tap, del) => h('div', { class: 'food' }, h('button', { class: 'food-b', onClick: tap }, h('span', { class: 'food-t' }, h('span', { class: 'food-n' }, title), h('span', { class: 'hint' }, sub))), del);
 function list() {
   const t = S.ui.foodsTab;

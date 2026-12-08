@@ -1,5 +1,5 @@
 // MIAM - ajouter un aliment : recherche, quantité, création, ajout rapide, pesée, sommeil, recettes, repas types.
-import { h, icon, btn, iconBtn, field, text, numIn, seg, sheet, toast, ask, fmt, buzz } from './ui.js';
+import { h, icon, btn, iconBtn, field, text, numIn, seg, sheet, toast, brief, ask, fmt, buzz } from './ui.js';
 import * as db from './db.js';
 import * as C from './calc.js';
 import * as S from './state.js';
@@ -86,7 +86,7 @@ async function lookup(code, choose) {
     if (!f) return openFoodForm({ code }, choose, 'Ce produit n\'est pas encore dans Open Food Facts. Recopie l\'étiquette une fois, MIAM s\'en souviendra.');
     if (!f.complete) return openFoodForm(f, choose, 'La fiche en ligne est incomplète. Complète-la avec l\'étiquette.');
     const saved = S.keepFood(f);
-    choose(saved); toast(`Nouveau produit enregistré : ${saved.name}`);
+    choose(saved); toast(`Nouveau produit : ${brief(saved.name)}`);
   } catch (e) {
     wait.setBody(h('p', { class: 'lead' }, `Code-barres ${code}`), h('p', { class: 'err' }, e.message), btn('Réessayer', () => { wait.close(); lookup(code, choose); }), btn('Créer ce produit à la main', () => { wait.close(); openFoodForm({ code }, choose); }, 'primary'));
   }
@@ -120,7 +120,7 @@ export function openQty(food, { meal, day, entry, after, onPick } = {}) {
     const saved = S.touchFood({ ...food, fav }, v, units[u].name);
     const e = S.addEntry({ day, meal: m, foodId: food.id, name: food.name, brand: food.brand || '', base, per, ...data });
     buzz(15); sh.close(); after?.(saved);
-    toast(`Ajouté : ${food.name}`, 'Annuler', () => { db.del('entries', e.id); });
+    toast(brief(food.name), 'Annuler', () => { db.del('entries', e.id); });
   };
   const known = !entry && db.get('foods', food.id);
   const star = h('button', { class: 'chip' + (fav ? ' on' : ''), 'aria-pressed': String(fav), onClick: () => { fav = !fav; star.classList.toggle('on', fav); star.setAttribute('aria-pressed', String(fav)); const f = db.get('foods', food.id); if (f) db.put('foods', { ...f, fav }); else if (food.recipeId) db.put('recipes', { ...db.get('recipes', food.recipeId), fav }); } }, icon('star', 16), 'Favori');
@@ -134,7 +134,7 @@ export function openQty(food, { meal, day, entry, after, onPick } = {}) {
     foot: btn(entry ? 'Enregistrer' : onPick ? 'Ajouter à la recette' : 'Ajouter', save, 'primary') });
   drawBump(); show();
 }
-export function removeEntry(e) { db.del('entries', e.id); toast(`Supprimé : ${e.name}`, 'Annuler', () => db.put('entries', e)); }
+export function removeEntry(e) { db.del('entries', e.id); toast(`Supprimé : ${brief(e.name)}`, 'Annuler', () => db.put('entries', e)); }
 export function editEntry(e) {
   if (e.n) return openQuick({ entry: e });
   openQty({ ...(S.findFood(e.foodId) || {}), id: e.foodId, name: e.name, brand: e.brand, src: null }, { entry: e });
@@ -149,7 +149,7 @@ export function openQuick({ meal = S.mealNow(), day = S.addDay(), entry } = {}) 
     const kcal = C.parseNum(k.value);
     if (!S.noNum() && !(kcal >= 0 && kcal < 10000 && kcal !== null)) { err.textContent = 'Indique les calories, entre 0 et 10 000.'; k.focus(); return; }
     const d = { meal: m, name: name.value.trim() || 'Ajout rapide', n: { kcal, p: C.parseNum(p.value), c: C.parseNum(c.value), f: C.parseNum(f.value), sugars: null, sat: null, fiber: null, salt: null } };
-    if (entry) db.put('entries', { ...entry, ...d }); else { const e = S.addEntry({ day, ...d }); toast('Ajouté', 'Annuler', () => db.del('entries', e.id)); }
+    if (entry) db.put('entries', { ...entry, ...d }); else { const e = S.addEntry({ day, ...d }); toast(brief(d.name), 'Annuler', () => db.del('entries', e.id)); }
     sh.close();
   };
   const sh = sheet({ title: entry ? 'Modifier' : 'Ajout rapide', body: [mealSeg(m, v => { m = v; }), field('Nom', name), S.noNum() ? null : [field('Calories (kcal)', k), h('div', { class: 'grid3' }, field('Protéines (g)', p), field('Glucides (g)', c), field('Lipides (g)', f))], err,

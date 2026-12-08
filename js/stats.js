@@ -8,22 +8,21 @@ import * as A from './add.js';
 const go = day => { S.ui.day = day; S.ui.tab = 'journal'; document.dispatchEvent(new Event('miam')); };
 function status(day, kcal) {
   if (!S.isClosed(day)) return kcal.has(day) ? 'part' : 'none';
-  const t = S.targetFor(day);
-  return t && !S.noNum() && Math.abs((kcal.get(day) || 0) - t.kcal) <= .1 * t.kcal ? 'near' : 'done';
+  return !S.noNum() && S.kept(day) ? 'near' : 'done';
 }
 function calendar() {
   const t = S.today(), m = S.ui.month || t.slice(0, 7), [Y, M] = m.split('-').map(Number), n = new Date(Y, M, 0).getDate(), lead = (new Date(Y, M - 1, 1).getDay() + 6) % 7, kcal = S.kcalByDay();
   const move = d => { const x = new Date(Y, M - 1 + d, 1); S.ui.month = C.dayStr(x).slice(0, 7); document.dispatchEvent(new Event('miam')); };
   const cells = Array.from({ length: n }, (_, i) => {
     const day = `${m}-${C.pad(i + 1)}`, fut = day > t, st = fut ? 'fut' : status(day, kcal);
-    const words = { near: 'clôturée, proche de la cible', done: 'clôturée', part: 'commencée', none: 'sans saisie', fut: 'à venir' }[st];
+    const words = { near: 'clôturée, calories respectées', done: 'clôturée', part: 'commencée', none: 'sans saisie', fut: 'à venir' }[st];
     return h('button', { class: `cell c-${st}${day === t ? ' now' : ''}`, disabled: fut, 'aria-label': `${i + 1} ${fmtDay(C.toDate(day), { month: 'long' })} : ${words}`, onClick: () => go(day) }, h('span', null, i + 1), st === 'near' ? icon('check', 14) : null);
   });
   const past = Array.from({ length: n }, (_, i) => `${m}-${C.pad(i + 1)}`).filter(d => d <= t), done = past.filter(S.isClosed), near = done.filter(d => status(d, kcal) === 'near');
   return h('section', { class: 'card' }, h('header', { class: 'cal-h' }, iconBtn('left', 'Mois précédent', () => move(-1)), h('h2', null, cap(fmtDay(new Date(Y, M - 1, 1), { month: 'long', year: 'numeric' }))), iconBtn('right', 'Mois suivant', () => move(1))),
     h('div', { class: 'cal' }, ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => h('span', { class: 'cal-d', 'aria-hidden': 'true' }, x)), Array.from({ length: lead }, () => h('span')), cells),
-    h('p', { class: 'legend' }, S.noNum() ? null : h('span', null, h('i', { class: 'k c-near' }, icon('check', 10)), 'proche de la cible'), h('span', null, h('i', { class: 'k c-done' }), 'clôturée'), h('span', null, h('i', { class: 'k c-part' }), 'commencée')),
-    past.length ? h('p', { class: 'hint' }, `${done.length} ${done.length > 1 ? 'jours clôturés' : 'jour clôturé'} sur ${past.length}` + (S.noNum() || !done.length ? '.' : `, dont ${near.length} à 10 % près de la cible.`)) : null);
+    h('p', { class: 'legend' }, S.noNum() ? null : h('span', null, h('i', { class: 'k c-near' }, icon('check', 10)), 'calories respectées'), h('span', null, h('i', { class: 'k c-done' }), 'clôturée'), h('span', null, h('i', { class: 'k c-part' }), 'commencée')),
+    past.length ? h('p', { class: 'hint' }, `${done.length} ${done.length > 1 ? 'jours clôturés' : 'jour clôturé'} sur ${past.length}` + (S.noNum() || !done.length ? '.' : `, dont ${near.length} avec les calories respectées.`)) : null);
 }
 const avg = n => { const from = C.addDays(S.today(), -n), l = S.notedDays().filter(d => d.day > from); return l.length ? { kcal: l.reduce((a, d) => a + d.kcal, 0) / l.length, p: l.reduce((a, d) => a + S.totals(d.day).p, 0) / l.length, n: l.length } : null; };
 function figures() {

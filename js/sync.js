@@ -1,12 +1,14 @@
-// MIAM - seul fichier qui parle à GitHub. Sauvegarde facultative dans un dépôt PRIVÉ.
+// MIAM - sauvegarde automatique : dans le compte de la personne, ou dans un dépôt GitHub PRIVÉ.
 import * as db from './db.js';
+import * as A from './account.js';
 const API = 'https://api.github.com';
 export const state = { busy: false, last: null, error: null, dirty: false };
 const subs = new Set();
 export const onState = f => { subs.add(f); return () => subs.delete(f); };
 const tell = patch => { Object.assign(state, patch); subs.forEach(f => f(state)); };
-export const cfg = () => db.settings().github || null;
-export class SyncError extends Error {}
+export const github = () => db.settings().github || null;
+export const cfg = () => A.session() || github();
+export class SyncError extends A.Known {}
 
 const b64 = str => { const b = new TextEncoder().encode(str); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
 const sorted = o => Array.isArray(o) ? o.map(sorted) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map(k => [k, sorted(o[k])])) : o;
@@ -53,19 +55,43 @@ async function list(c, dir) {
   const j = await r.json();
   return Array.isArray(j) ? j.filter(x => x.type === 'file' && x.name.endsWith('.json')) : [];
 }
-async function pass(c, only) {
-  await checkRepo(c);
-  const remote = new Map([...await list(c, ''), ...await list(c, 'logs')].map(x => [x.path, x.sha]));
-  const seen = { ...db.syncInfo().seen }, theirs = {}, check = only && new Set(only);
+// Les deux destinations possibles. write renvoie la nouvelle version, ou null si un autre appareil a écrit entre-temps.
+const inGitHub = c => ({
+  key: `github:${c.owner}/${c.repo}`,
+  async list() { await checkRepo(c); return new Map([...await list(c, ''), ...await list(c, 'logs')].map(x => [x.path, x.sha])); },
+  async read(path) { const r = await call(c, 'GET', '/contents/' + path, null, true); if (r.status === 404) return null; if (!r.ok) throw new SyncError(`Lecture de ${path} impossible (${r.status}).`); return { text: await r.text() }; },
+  async write(path, t, sha) {
+    const r = await call(c, 'PUT', '/contents/' + path, { message: `MIAM : ${path}`, content: b64(t), ...(sha ? { sha } : {}) });
+    if (r.status === 409 || r.status === 422) return null;
+    if (!r.ok) throw new SyncError(r.status === 404 ? 'Le jeton n\'a pas le droit d\'écrire dans ce dépôt.' : `Envoi de ${path} impossible (${r.status}).`);
+    return (await r.json()).content.sha;
+  },
+});
+const inAccount = s => ({
+  key: 'compte:' + s.id,
+  async list() { const r = await A.data('GET'); if (!r.ok) throw new SyncError(`La sauvegarde ne répond pas (${r.status}). Nouvel essai plus tard.`); return new Map(Object.entries((await r.json()).files)); },
+  async read(path) { const r = await A.data('GET', path); if (r.status === 404) return null; if (!r.ok) throw new SyncError(`Lecture impossible (${r.status}). Nouvel essai plus tard.`); return { text: await r.text(), sha: r.headers.get('x-miam-etag') }; },
+  async write(path, t, sha) {
+    const r = await A.data('PUT', path, t, sha);
+    if (r.status === 409) return null;
+    if (!r.ok) throw new SyncError(r.status === 413 ? 'Ta sauvegarde est pleine.' : `Envoi impossible (${r.status}). Nouvel essai plus tard.`);
+    return (await r.json()).etag;
+  },
+});
+async function pass(box, only, reread) {
+  const remote = await box.list();
+  for (const p of reread) if (!remote.has(p)) remote.set(p, '');
+  const info = db.syncInfo(), seen = info.box && info.box !== box.key ? {} : { ...info.seen }, theirs = {}, check = only && new Set([...only, ...reread]);
   for (const [path, sha] of remote) {
-    if (!/^(profile|foods)\.json$|^logs\/\d{4}-\d\d\.json$/.test(path) || seen[path]?.sha === sha) continue;
-    const r = await call(c, 'GET', '/contents/' + path, null, true);
-    if (!r.ok) throw new SyncError(`Lecture de ${path} impossible (${r.status}).`);
-    const t = await r.text();
-    let j; try { j = JSON.parse(t); } catch { throw new SyncError(`Le fichier ${path} du dépôt est abîmé. Restaure sa version précédente sur GitHub.`); }
-    if (j.schema > db.SCHEMA) throw new SyncError('Le dépôt vient d\'une version plus récente de MIAM. Mets l\'application à jour.');
+    if (!/^(profile|foods)\.json$|^logs\/\d{4}-\d\d\.json$/.test(path) || (seen[path]?.sha === sha && !reread.has(path))) continue;
+    const x = await box.read(path);
+    if (!x) { remote.delete(path); continue; }
+    const t = x.text, now = x.sha || sha;
+    remote.set(path, now);
+    let j; try { j = JSON.parse(t); } catch { throw new SyncError(`Le fichier ${path} de la sauvegarde est abîmé.`); }
+    if (j.schema > db.SCHEMA) throw new SyncError('La sauvegarde vient d\'une version plus récente de MIAM. Mets l\'application à jour.');
     for (const [s, l] of Object.entries(j.stores || {})) db.merge(s, l);
-    theirs[path] = print(t); seen[path] = { sha, print: theirs[path] }; check?.add(path);
+    theirs[path] = print(t); seen[path] = { sha: now, print: theirs[path] }; check?.add(path);
   }
   // Un fichier connu mais disparu du dépôt doit être renvoyé.
   for (const p of Object.keys(seen)) if (!remote.has(p)) { delete seen[p]; check?.add(p); }
@@ -75,30 +101,30 @@ async function pass(c, only) {
     await breathe();
     const t = text(stores), k = print(t);
     if (seen[path]?.print === k) continue;
-    const r = await call(c, 'PUT', '/contents/' + path, { message: `MIAM : ${path}`, content: b64(t), ...(remote.has(path) ? { sha: remote.get(path) } : {}) });
-    if (r.status === 409 || r.status === 422) { if (changed) db.saveSyncInfo({ seen }); return false; }
-    if (!r.ok) throw new SyncError(r.status === 404 ? 'Le jeton n\'a pas le droit d\'écrire dans ce dépôt.' : `Envoi de ${path} impossible (${r.status}).`);
-    seen[path] = { sha: (await r.json()).content.sha, print: k }; changed = true;
+    const v = await box.write(path, t, remote.get(path));
+    if (!v) { reread.add(path); if (changed) db.saveSyncInfo({ seen, box: box.key }); return false; }
+    seen[path] = { sha: v, print: k }; changed = true;
   }
-  if (changed) db.saveSyncInfo({ seen });
+  if (changed || info.box !== box.key) db.saveSyncInfo({ seen, box: box.key });
   db.saveSettings({ lastSync: new Date().toISOString() }, true);
   return true;
 }
 export async function run() {
-  const c = cfg();
-  if (!c || state.busy) return false;
+  const s = A.session(), c = github();
+  if ((!s && !c) || state.busy) return false;
+  const box = s ? inAccount(s) : inGitHub(c), reread = new Set();
   if (navigator.onLine === false) { tell({ error: 'Hors connexion, envoi au retour du réseau' }); return false; }
   tell({ busy: true, error: null });
   state.dirty = false;
   const all = full, mine = todo; todo = new Set(); full = false;
   try {
-    for (let i = 0; i < 3; i++) if (await pass(c, all ? null : mine)) { tell({ busy: false, last: new Date().toISOString() }); return true; }
+    for (let i = 0; i < 3; i++) if (await pass(box, all ? null : mine, reread)) { tell({ busy: false, last: new Date().toISOString() }); return true; }
     throw new SyncError('Un autre appareil écrit en même temps. Réessaie dans un instant.');
   } catch (e) {
     for (const p of mine) todo.add(p);
     full ||= all;
-    tell({ busy: false, dirty: true, error: e instanceof SyncError ? e.message : 'La synchronisation a échoué.' });
-    if (!(e instanceof SyncError)) console.error(e);
+    tell({ busy: false, dirty: true, error: e instanceof A.Known ? e.message : 'La synchronisation a échoué.' });
+    if (!(e instanceof A.Known)) console.error(e);
     return false;
   }
 }
@@ -123,7 +149,7 @@ export function start() {
 }
 
 /* ---------- Relier un autre appareil ---------- */
-export const pairCode = () => { const c = cfg(); return c ? 'MIAM1:' + btoa(JSON.stringify([c.owner, c.repo, c.token])) : ''; };
+export const pairCode = () => { const c = github(); return c ? 'MIAM1:' + btoa(JSON.stringify([c.owner, c.repo, c.token])) : ''; };
 export function readPair(v) {
   try {
     const [owner, repo, token] = JSON.parse(atob(String(v).trim().replace(/^MIAM1:/, '')));
@@ -132,6 +158,8 @@ export function readPair(v) {
   throw new SyncError('Ce code n\'est pas un code MIAM.');
 }
 export function forget() { db.saveSyncInfo({ seen: {} }); full = true; }
+// Attend la fin d'un envoi en cours, puis en fait un complet.
+export async function settle() { for (let i = 0; state.busy && i < 100; i++) await new Promise(r => setTimeout(r, 200)); lastRun = Date.now(); full = true; return run(); }
 export async function connect(c) {
   await checkRepo(c);
   db.saveSettings({ github: c }); forget();

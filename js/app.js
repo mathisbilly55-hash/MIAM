@@ -8,6 +8,7 @@ import * as J from './journal.js';
 import * as St from './stats.js';
 import * as F from './foods.js';
 import * as P from './profile.js';
+import * as L from './login.js';
 
 const VIEWS = { journal: J.view, stats: St.view, foods: F.view, profile: P.view };
 const main = document.getElementById('main'), nav = document.getElementById('nav'), scroll = {};
@@ -15,22 +16,25 @@ let shown = null, queued = false;
 function render() {
   queued = false;
   const key = S.ui.tab + (S.ui.tab === 'journal' ? S.ui.day : '');
-  if (shown && shown !== key) scroll[shown] = scrollY;
-  const y = shown === key ? scrollY : S.ui.tab === 'journal' && shown?.startsWith('journal') ? scrollY : scroll[key] || 0;
+  if (shown && shown !== key) scroll[shown] = main.scrollTop;
+  const y = shown === key || (S.ui.tab === 'journal' && shown?.startsWith('journal')) ? main.scrollTop : scroll[key] || 0;
   let kids;
   try { kids = VIEWS[S.ui.tab]().flat(Infinity).filter(Boolean); }
   catch (e) { console.error(e); kids = [h('p', { class: 'empty' }, 'Cet écran n\'a pas pu s\'afficher. Tes données sont intactes : change d\'onglet, ou ferme puis rouvre MIAM.')]; }
   main.replaceChildren(...kids);
   shown = key;
   // Ne pas toucher au défilement s'il est déjà bon : sur iPhone, cela couperait l'élan du doigt.
-  if (Math.abs(scrollY - y) > 1) scrollTo(0, y);
+  if (Math.abs(main.scrollTop - y) > 1) main.scrollTop = y;
   for (const b of nav.querySelectorAll('[data-tab]')) { const on = b.dataset.tab === S.ui.tab; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
 }
 const refresh = () => { if (!queued) { queued = true; requestAnimationFrame(render); } };
 document.addEventListener('miam', refresh);
 
-const tab = (id, label) => h('button', { class: 'tab', 'data-tab': id, onClick: () => { if (S.ui.tab === id) return scrollTo({ top: 0, behavior: 'smooth' }); S.ui.tab = id; if (id === 'journal') S.ui.day = S.today(); refresh(); } }, icon(id, 24), h('span', null, label));
+const tab = (id, label) => h('button', { class: 'tab', 'data-tab': id, onClick: () => { if (S.ui.tab === id) return main.scrollTo({ top: 0, behavior: 'smooth' }); S.ui.tab = id; if (id === 'journal') S.ui.day = S.today(); refresh(); } }, icon(id, 24), h('span', null, label));
 nav.append(tab('journal', 'Journal'), tab('stats', 'Stats'), h('div', { class: 'fab-w' }, h('button', { class: 'fab', 'aria-label': 'Ajouter', onClick: A.openPlus }, icon('plus', 30))), tab('foods', 'Aliments'), tab('profile', 'Profil'));
+
+// Après la fermeture du clavier, l'iPhone laisse parfois toute la page décalée : on la remet en place.
+addEventListener('focusout', () => setTimeout(() => { if (!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName) && (scrollX || scrollY)) scrollTo(0, 0); }, 120));
 
 let day0;
 function rollDay() { const t = S.today(); if (day0 && t !== day0) { if (S.ui.day === day0) S.ui.day = t; refresh(); } day0 = t; }
@@ -48,8 +52,9 @@ function rollDay() { const t = S.today(); if (day0 && t !== day0) { if (S.ui.day
   document.body.classList.add('ready');
   setTimeout(() => S.loadCiqual().then(() => { if (S.ui.tab === 'foods') refresh(); }), 700);
   navigator.storage?.persist?.().catch(() => {});
-  if (!db.settings().welcomed) P.onboard();
+  if (!db.settings().welcomed) L.hello();
   G.start();
+  L.fromMail();
   setInterval(() => { J.tickFast(); rollDay(); }, 20000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { rollDay(); J.tickFast(); } });
   if ('serviceWorker' in navigator && !P.framed) {

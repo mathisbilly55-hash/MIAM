@@ -20,10 +20,14 @@ export function biteBar(left, label) {
   if (left < .95 && left > 0.02) svg.append(s('circle', { cx: x + 12, cy: 9, r: 2, class: 'bite-fg' }), s('circle', { cx: x + 17, cy: 21, r: 1.4, class: 'bite-fg' }), s('circle', { cx: x + 9, cy: 27, r: 1.2, class: 'bite-fg' }));
   return svg;
 }
+// La jauge est toujours là. Sans cible personnelle, elle suit le repère des étiquettes européennes (2 000 kcal) ;
+// sans chiffres ou sans cible possible, elle avance avec les repas notés.
+const REF = 2000;
+function mealBar(day) { const n = S.MEALS.filter(m => S.entriesOf(day, m[0]).length).length; return biteBar(n / 4, `${n} repas notés sur 4`); }
 function hero(day) {
   const t = S.totals(day), tg = S.targetFor(day);
-  if (S.noNum()) { const n = S.entriesOf(day).length; return h('section', { class: 'hero' }, h('p', { class: 'hero-t' }, n ? `${n} ${n > 1 ? 'aliments notés' : 'aliment noté'}` : 'Rien de noté pour l\'instant')); }
-  if (!tg) return h('section', { class: 'hero' }, h('p', { class: 'hero-n' }, fmt(t.kcal)), h('p', { class: 'hero-t' }, 'kcal notées'), macroRow(t, null), S.safe().canTarget ? btn('Calculer ma cible', () => import('./profile.js').then(m => m.openBody()), '', 'target') : null);
+  if (S.noNum()) { const n = S.entriesOf(day).length; return h('section', { class: 'hero' }, h('p', { class: 'hero-t' }, n ? `${n} ${n > 1 ? 'aliments notés' : 'aliment noté'}` : 'Rien de noté pour l\'instant'), mealBar(day)); }
+  if (!tg) return h('section', { class: 'hero' }, h('p', { class: 'hero-n' }, fmt(t.kcal)), h('p', { class: 'hero-t' }, 'kcal notées', S.safe().canTarget ? h('span', null, `repère général : ${fmt(REF)}`) : null), S.safe().canTarget ? biteBar(1 - t.kcal / REF, `${fmt(t.kcal)} kcal notées, repère général de ${fmt(REF)} kcal`) : mealBar(day), macroRow(t, null), S.safe().canTarget ? btn('Calculer ma cible', () => import('./profile.js').then(m => m.openBody()), '', 'target') : null);
   const left = Math.round(tg.kcal - t.kcal);
   const label = left >= 0 ? `Il reste ${fmt(left)} kcal sur ${fmt(tg.kcal)}` : `${fmt(-left)} kcal au-dessus de la cible de ${fmt(tg.kcal)}`;
   return h('section', { class: 'hero' }, h('p', { class: 'hero-n' + (left < 0 ? ' over' : '') }, (left < 0 ? '+' : '') + fmt(Math.abs(left))), h('p', { class: 'hero-t' }, left >= 0 ? 'kcal restantes' : 'kcal au-dessus de ta cible', h('span', null, `${fmt(t.kcal)} sur ${fmt(tg.kcal)}`)), biteBar(left / tg.kcal, label), macroRow(t, tg));
@@ -105,11 +109,19 @@ function banner(day) {
 }
 const note = (t, label, fn, skip) => h('div', { class: 'note bar-note' }, icon('info', 18), h('span', null, t), label ? h('button', { class: 'link', onClick: fn }, label) : null, skip ? iconBtn('close', 'Masquer', skip, 'sm') : null);
 
+/* ---------- Semaine flottante ---------- */
+function week(day) {
+  const t = S.today(), mon = C.addDays(day, -((C.toDate(day).getDay() + 6) % 7));
+  return h('div', { class: 'week', role: 'group', 'aria-label': 'Jours de la semaine' }, ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((l, i) => {
+    const d = C.addDays(mon, i), ok = S.kept(d);
+    return h('button', { class: 'wd' + (ok ? ' ok' : '') + (d === t ? ' now' : '') + (d === day ? ' sel' : '') + (d > t ? ' fut' : ''), 'aria-current': d === day ? 'date' : null, 'aria-label': cap(fmtDay(C.toDate(d), { weekday: 'long', day: 'numeric', month: 'long' })) + (ok ? S.noNum() ? ', repas notés' : ', calories respectées' : ''), onClick: () => { S.ui.day = d; document.dispatchEvent(new Event('miam')); } }, h('span', { class: 'wl' }, l), h('span', { class: 'wn' }, C.toDate(d).getDate()));
+  }));
+}
 export function view() {
   const day = S.ui.day, closed = S.isClosed(day), has = S.entriesOf(day).length > 0, future = day > S.today();
   const shift = n => { S.ui.day = C.addDays(day, n); document.dispatchEvent(new Event('miam')); };
   const pick = h('input', { type: 'date', class: 'date-in', value: day, 'aria-label': 'Choisir un jour', onChange: e => { if (e.target.value) { S.ui.day = e.target.value; document.dispatchEvent(new Event('miam')); } } });
-  return [h('div', { class: 'daynav' }, iconBtn('left', 'Jour précédent', () => shift(-1)), h('div', { class: 'day' }, h('span', null, dayLabel(day)), pick), iconBtn('right', 'Jour suivant', () => shift(1))),
+  return [week(day), h('div', { class: 'daynav' }, iconBtn('left', 'Jour précédent', () => shift(-1)), h('div', { class: 'day' }, h('span', null, dayLabel(day)), Math.abs(C.diffDays(S.today(), day)) < 2 ? h('small', null, cap(fmtDay(C.toDate(day), { weekday: 'long', day: 'numeric', month: 'long' }))) : null, pick), iconBtn('right', 'Jour suivant', () => shift(1))),
     banner(day), hero(day), day === S.today() ? fastCard() : null, S.MEALS.map(m => mealCard(m, day)),
     future ? null : h('div', { class: 'close-day' }, closed ? [h('p', null, icon('check', 20), 'Journée clôturée'), btn('Rouvrir', () => db.put('days', { ...db.get('days', day), id: day, closed: false }), 'ghost')]
       : [btn('Clôturer la journée', () => { db.put('days', { ...db.get('days', day), id: day, closed: true }); buzz(30); toast('Journée clôturée'); }, '', 'check'), h('p', { class: 'hint' }, has ? 'Quand tout est noté, clôture pour la compter dans tes statistiques.' : 'Rien de noté ce jour-là.')])];

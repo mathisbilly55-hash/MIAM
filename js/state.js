@@ -2,8 +2,7 @@
 import * as db from './db.js';
 import * as C from './calc.js';
 
-export const VERSION = '1.4.0';
-export const ADMIN = 'Mathis';
+export const VERSION = '1.5.0';
 export const GITHUB = 'mathisbilly55-hash';
 export const MEALS = [['pdj', 'Petit-déjeuner'], ['dej', 'Déjeuner'], ['din', 'Dîner'], ['col', 'Collation']];
 export const mealName = id => MEALS.find(m => m[0] === id)?.[1] || 'Repas';
@@ -13,7 +12,7 @@ export const ui = { tab: 'journal', day: null, month: null, foodsTab: 'fav' };
 
 export const today = () => C.todayStr(new Date(), db.settings().dayEnd || 0);
 export function mealNow() { const n = new Date(), t = n.getHours() + n.getMinutes() / 60; return t < 4 ? 'din' : t < 10.75 ? 'pdj' : t < 15 ? 'dej' : t < 18 ? 'col' : 'din'; }
-export const profile = () => db.get('profile', 'me') || { id: 'me', name: ADMIN, health: {} };
+export const profile = () => db.get('profile', 'me') || { id: 'me', name: '', health: {} };
 // Calcul refait seulement si une des tables citées a changé.
 const memo = (stores, fn) => { let key, val; return () => { const k = stores.map(db.version).join(); if (k !== key) { val = fn(); key = k; } return val; }; };
 const byId = (a, b) => a.id < b.id ? -1 : 1;
@@ -49,6 +48,14 @@ const kcalOf = e => Number(e.n ? e.n.kcal : (e.per?.kcal ?? 0) * (e.grams || 0) 
 export const dayKcal = (d, l = entriesOf(d)) => l.reduce((a, e) => a + kcalOf(e), 0);
 export const kcalByDay = memo(['entries'], () => { const m = new Map(); for (const [d, l] of byDay()) m.set(d, dayKcal(d, l)); return m; });
 
+// Calories respectées : entre 80 % et 105 % de la cible. Une journée à peine notée ne compte donc pas.
+// En mode sans chiffres, seul compte le fait d'avoir noté quelque chose.
+export function kept(day) {
+  if (!entriesOf(day).length) return false;
+  if (noNum()) return true;
+  const t = targetFor(day), k = kcalByDay().get(day) || 0;
+  return !!t && k >= .8 * t.kcal && k <= 1.05 * t.kcal;
+}
 let order = Date.now();
 export function addEntry(e) { return db.put('entries', { order: ++order, ...e }); }
 
