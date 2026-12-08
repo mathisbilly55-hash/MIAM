@@ -1,4 +1,5 @@
 // MIAM - briques d'interface. Aucun texte externe n'est jamais interprété comme du HTML.
+import { buzz, tick } from './sfx.js';
 // Vrai dans l'aperçu Claude, où caméra, téléchargements et accès en ligne sont bloqués.
 export const framed = (() => { try { return window.top !== window; } catch { return true; } })();
 const SVG = 'http://www.w3.org/2000/svg';
@@ -24,6 +25,7 @@ export function s(tag, attrs, ...kids) {
   return fill(el, kids);
 }
 const ICONS = {
+  keys: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M18 10h.01M8 14h8', photo: 'M4 8h3.500l1.500-2.500h6L16.500 8H20v11H4zM12 16.500a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400z', sound: 'M4 10v4h3l5 4V6L7 10zM15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11',
   journal: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', stats: 'M5 20V12M12 20V5M19 20v-6', foods: 'M12 7c-3-2.4-7-.8-7 4.2C5 16 8.500 20 10.500 20c.7 0 .9-.4 1.500-.4s.8.4 1.500.4C15.500 20 19 16 19 11.200 19 6.200 15 4.600 12 7zM12 7c0-2 1-3.500 3-4',
   profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500c.8-4 3.700-6 7.500-6s6.700 2 7.500 6', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7',
   scan: 'M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3M8 9v6M11 9v6M13.500 9v6M16 9v6', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4.500 4.500', moon: 'M20 14.5A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z', sun: 'M12 16.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M5 19l1.400-1.400M17.600 6.400L19 5', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', water: 'M12 3.500c3.500 4.200 6 7.300 6 10.500a6 6 0 0 1-12 0c0-3.200 2.500-6.300 6-10.500z',
@@ -36,7 +38,15 @@ export const fmtDay = (d, o) => new Intl.DateTimeFormat('fr-FR', o).format(d);
 export const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 export const btn = (label, onClick, cls = '', ic) => h('button', { class: 'btn ' + cls, onClick }, ic ? icon(ic, 20) : null, label);
 export const iconBtn = (ic, label, onClick, cls = '') => h('button', { class: 'ib ' + cls, 'aria-label': label, title: label, onClick }, icon(ic));
-export const buzz = ms => { try { navigator.vibrate?.(ms); } catch { /* absent sur iPhone */ } };
+export { buzz };
+export const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// Sur iPhone, seul un vrai appui sur un interrupteur vibre : on en pose un, invisible, sur le bouton.
+export function hap(b) {
+  if (!isIOS) return b;
+  const sw = h('input', { type: 'checkbox', switch: true, tabindex: '-1' }), lab = h('label', { class: 'hap-l', 'aria-hidden': 'true' }, sw);
+  lab.addEventListener('click', e => { e.stopPropagation(); if (e.target !== sw) setTimeout(() => b.click()); });
+  return h('span', { class: 'hap' }, b, lab);
+}
 
 /* ---------- Champs ---------- */
 let uid = 0;
@@ -46,11 +56,25 @@ export function field(label, input, hint) {
   return h('div', { class: 'field' }, h('label', { for: input.id }, label), input, hint ? h('p', { class: 'hint' }, hint) : null);
 }
 export const text = (value, p = {}) => h('input', { type: 'text', class: 'in', value: value ?? '', autocomplete: 'off', ...p });
-export const numIn = (value, p = {}) => h('input', { type: 'text', inputmode: 'decimal', class: 'in num', autocomplete: 'off', value: value === null || value === undefined ? '' : String(Math.round(value * 100) / 100).replace('.', ','), onFocus: e => setTimeout(() => e.target.select?.(), 0), ...p });
 export function seg(options, value, onPick, label) { // options [[valeur, libellé]]
   const el = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label });
   const draw = () => el.replaceChildren(...options.map(([v, t]) => h('button', { role: 'radio', 'aria-checked': String(v === el.value), class: v === el.value ? 'on' : '', onClick: () => { el.value = v; draw(); onPick?.(v); } }, t)));
   el.value = value; draw();
+  return el;
+}
+// Choix dans une bulle : le curseur se touche ou se glisse.
+export function slider(options, value, onPick, label) {
+  const n = options.length, thumb = h('i', { class: 'sl-th' }), opts = options.map(([v, t], i) => h('button', { role: 'radio', onClick: () => go(i) }, t));
+  const el = h('div', { class: 'slide noswipe', role: 'radiogroup', 'aria-label': label, style: { '--n': n } }, thumb, opts);
+  let cur = options.findIndex(o => o[0] === value), near = cur, x0 = null, drag = false, skip = false;
+  const paint = p => { el.style.setProperty('--p', p); near = Math.round(p); opts.forEach((b, i) => { b.classList.toggle('on', i === near); b.setAttribute('aria-checked', String(i === cur)); }); };
+  const go = i => { if (skip) return; const ch = i !== cur; cur = i; paint(i); if (ch) { tick(); onPick(options[i][0]); } };
+  const at = e => { const r = el.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, (e.clientX - r.left) / r.width * n - .5)); };
+  el.addEventListener('pointerdown', e => { x0 = e.clientX; drag = false; });
+  el.addEventListener('pointermove', e => { if (x0 === null) return; if (!drag && Math.abs(e.clientX - x0) > 8) { drag = true; try { el.setPointerCapture(e.pointerId); } catch { /* sans gravité */ } el.classList.add('drag'); } if (drag) { const was = near; paint(at(e)); if (near !== was) tick(); } });
+  const up = e => { if (x0 === null) return; x0 = null; if (!drag) return; el.classList.remove('drag'); skip = true; setTimeout(() => { skip = false; }, 60); const ch = near !== cur; cur = near; paint(cur); if (ch && e.type === 'pointerup') onPick(options[cur][0]); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  paint(cur);
   return el;
 }
 export function toggle(label, value, onFlip, hint, disabled) {
@@ -63,7 +87,7 @@ export const row = (ic, title, sub, onClick, end) => h('button', { class: 'row',
 /* ---------- Fenêtres ---------- */
 // Le clavier de l'iPhone réduit la zone visible : les fenêtres s'y adaptent.
 if (window.visualViewport) {
-  const fit = () => { const v = visualViewport, st = document.documentElement.style; st.setProperty('--vh', v.height + 'px'); st.setProperty('--vt', v.offsetTop + 'px'); };
+  const fit = () => { const v = visualViewport, st = document.documentElement.style; st.setProperty('--vh', v.height + 'px'); st.setProperty('--vt', v.offsetTop + 'px'); st.setProperty('--kb', Math.max(0, innerHeight - v.height - v.offsetTop) + 'px'); };
   visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); fit();
 }
 const stack = [];
@@ -113,6 +137,7 @@ export function sheet({ title, body, foot, full, onClose, locked }) {
   }
   // Le clavier se cache quand on fait défiler une liste.
   bodyEl.addEventListener('touchmove', () => { const a = document.activeElement; if (a?.tagName === 'INPUT' && bodyEl.contains(a) && a.type === 'search') a.blur(); }, { passive: true });
+  clearTimeout(toastTimer); document.getElementById('toast').replaceChildren(); // une notification ne doit pas couvrir la fenêtre qui s'ouvre
   (stack.at(-1)?.wrap || document.getElementById('app')).inert = true;
   document.body.append(wrap); stack.push(me); later();
   head.querySelector('h2').focus({ preventScroll: true });
@@ -131,7 +156,7 @@ export function toast(msg, label, fn) {
   const box = document.getElementById('toast');
   clearTimeout(toastTimer);
   box.replaceChildren(h('div', { class: 'toast' + (label ? ' act' : '') }, h('span', null, msg), label ? h('button', { onClick: () => { box.replaceChildren(); fn(); } }, label) : null));
-  toastTimer = setTimeout(() => box.replaceChildren(), 6000);
+  toastTimer = setTimeout(() => box.replaceChildren(), label ? 6000 : 3500);
 }
 /* ---------- Fichiers : partage iPhone, sinon téléchargement ---------- */
 export async function giveFile(name, content, type) {
@@ -145,5 +170,5 @@ export async function giveFile(name, content, type) {
   return true;
 }
 export function pickFile(accept) {
-  return new Promise(done => { const i = h('input', { type: 'file', accept }); i.addEventListener('change', () => done(i.files[0] || null)); i.click(); });
+  return new Promise(done => { const i = h('input', { type: 'file', accept, class: 'sr', tabindex: '-1', 'aria-hidden': 'true' }); const end = f => { i.remove(); done(f); }; i.addEventListener('change', () => end(i.files[0] || null)); i.addEventListener('cancel', () => end(null)); document.body.append(i); i.click(); });
 }

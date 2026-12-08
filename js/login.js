@@ -92,26 +92,41 @@ export function openAuth(mode, email = '') {
     check: () => badMail(m.value.trim()) || (up ? badPass(p.value) || (agree.checked ? '' : 'Coche la case pour créer ton compte.') : p.value ? '' : 'Indique ton mot de passe.'),
     go: async () => {
       const v = m.value.trim();
+      if (up && await A.sendCode(v, 'signup')) { const w = p.value, nm = name.value.trim(); sh.close(); return askCode(v, { password: w, name: nm }); }
       if (up && await A.signup(v, p.value, name.value.trim())) { const w = p.value; sh.close(); return waitMail(v, w); }
       await enter(await A.login(v, p.value));
     },
-    under: up ? h('div', { class: 'swap' }, swap('Lire les règles de vie privée', openPrivacy), swap('J\'ai déjà un compte', other('login'))) : h('div', { class: 'swap' }, swap('Mot de passe oublié', () => { const v = m.value.trim(); sh.close(); openForgot(v); }), swap('Créer un compte', other('signup'))) });
+    under: up ? h('div', { class: 'swap' }, swap('Lire les règles de vie privée', openPrivacy), swap('J\'ai déjà un compte', other('login'))) : h('div', { class: 'swap' }, swap('Mot de passe oublié', () => { const v = m.value.trim(); sh.close(); openForgot(v); }), swap('Me connecter par mail, sans mot de passe', () => { const v = m.value.trim(); sh.close(); openLink(v); }), swap('Créer un compte', other('signup'))) });
 }
 // Le mail s'ouvre souvent dans le navigateur : ce bouton permet de continuer ici, dans l'application.
 function waitMail(email, password) {
   form({ title: 'Regarde tes mails', label: 'C\'est validé, continuer', fields: [h('p', { class: 'lead' }, 'Un message vient de partir vers ', h('strong', null, email), '.'), h('ol', { class: 'steps' }, h('li', null, 'Ouvre-le et appuie sur le lien de confirmation (« Confirm your mail »).'), h('li', null, 'Reviens ici et appuie sur le bouton ci-dessous.')), h('p', { class: 'hint' }, 'Le message est en anglais et vient de Netlify, l\'hébergeur de MIAM. Regarde aussi dans les indésirables.')], go: async () => { await enter(await A.login(email, password)); } });
 }
+// Code reçu par mail, puis mot de passe. Tout se passe dans l'application.
+function askCode(email, known) {
+  const c = h('input', { type: 'text', class: 'in big code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 7, 'aria-label': 'Code à 6 chiffres' }), p = known ? null : pass(true), num = () => c.value.replace(/\D/g, '');
+  form({ title: 'Regarde tes mails', label: 'Valider', fields: [h('p', { class: 'lead' }, 'Un code à 6 chiffres vient de partir vers ', h('strong', null, email), '. Il est valable 10 minutes.'), field('Code', c), p ? field('Nouveau mot de passe', p, `Au moins ${MIN} caractères.`) : null, h('p', { class: 'hint' }, 'Rien reçu ? Regarde dans les indésirables.')],
+    check: () => num().length !== 6 ? 'Recopie les 6 chiffres du mail.' : p ? badPass(p.value) : '',
+    go: async () => { const w = p ? p.value : known.password; await A.useCode(email, num(), w, known?.name); await enter(await A.login(email, w)); if (p) toast('Mot de passe changé'); } });
+}
+const mailSent = v => sheet({ title: 'Regarde tes mails', body: [h('p', { class: 'lead' }, `Si un compte existe pour ${v}, un lien vient de partir. Le message vient de Netlify, l'hébergeur de MIAM, et il est en anglais. Regarde aussi dans les indésirables.`)] });
+const link = async v => { try { await A.recover(v); } catch (e) { if (!/Aucun compte/.test(e.message)) throw e; } };
 function openForgot(email) {
   const m = mail(email);
-  const sh = form({ title: 'Mot de passe oublié', label: 'Recevoir un lien', fields: [h('p', { class: 'lead' }, 'Tu vas recevoir un lien pour en choisir un nouveau.'), field('Adresse mail', m)], check: () => badMail(m.value.trim()), go: async () => {
+  const sh = form({ title: 'Mot de passe oublié', label: 'Recevoir un mail', fields: [h('p', { class: 'lead' }, 'Tu vas recevoir un mail pour choisir un nouveau mot de passe.'), field('Adresse mail', m)], check: () => badMail(m.value.trim()), go: async () => {
     const v = m.value.trim();
-    try { await A.recover(v); } catch (e) { if (!/Aucun compte/.test(e.message)) throw e; }
-    sh.close(); sheet({ title: 'Regarde tes mails', body: [h('p', { class: 'lead' }, `Si un compte existe pour ${v}, un lien vient de partir. Le message vient de Netlify, en anglais. Regarde aussi dans les indésirables.`)] });
+    if (await A.sendCode(v, 'reset')) { sh.close(); return askCode(v); }
+    await link(v); sh.close(); mailSent(v);
   } });
 }
-function newPassword(title, save) {
+// Connexion par mail : le lien reçu ouvre MIAM déjà connecté.
+function openLink(email) {
+  const m = mail(email);
+  const sh = form({ title: 'Me connecter par mail', label: 'Recevoir le lien', fields: [h('p', { class: 'lead' }, 'Ouvre le lien reçu : tu seras connecté sans taper de mot de passe.'), field('Adresse mail', m)], check: () => badMail(m.value.trim()), go: async () => { const v = m.value.trim(); await link(v); sh.close(); mailSent(v); } });
+}
+function newPassword(title, save, skip) {
   const p = pass(true);
-  const sh = form({ title, label: 'Enregistrer', fields: [field('Nouveau mot de passe', p, `Au moins ${MIN} caractères.`)], check: () => badPass(p.value), go: async () => { await save(p.value, sh); } });
+  const sh = form({ title, label: 'Enregistrer', fields: [skip ? h('p', { class: 'lead' }, 'Ton adresse est vérifiée. Choisis un nouveau mot de passe, ou garde l\'ancien.') : null, field('Nouveau mot de passe', p, `Au moins ${MIN} caractères.`)], under: skip ? btn('Garder mon mot de passe et continuer', skip, '') : null, check: () => badPass(p.value), go: async () => { await save(p.value, sh); } });
 }
 // Liens reçus par mail : validation du compte, mot de passe oublié, invitation.
 export async function fromMail() {
@@ -122,7 +137,7 @@ export async function fromMail() {
   toast('Vérification du lien...');
   try {
     const s = await A.verify(x[1] === 'recovery' ? 'recovery' : 'signup', x[2]);
-    if (x[1] === 'recovery') return newPassword('Nouveau mot de passe', async v => { await A.setPassword(s, v); await enter(s); });
+    if (x[1] === 'recovery') return newPassword('Te voilà connecté', async v => { await A.setPassword(s, v); await enter(s); }, () => enter(s));
     await enter(s);
   } catch (e) { toast(e.code === 'net' ? e.message : 'Ce lien a déjà servi ou a expiré. Connecte-toi.'); if (!A.session()) openAuth('login'); }
 }
@@ -135,8 +150,14 @@ export function openAccount() {
   draw();
   const sh = sheet({ title: 'Mon compte', onClose: () => off(), body: [h('p', { class: 'lead' }, s.email), st,
     s.ended ? btn('Se reconnecter', () => { sh.close(); openAuth('login', s.email); }, 'primary') : btn('Synchroniser maintenant', () => G.now(), 'primary', 'sync'),
-    s.ended ? null : btn('Changer mon mot de passe', () => newPassword('Changer mon mot de passe', async (v, f) => { await A.fresh(); await A.setPassword(A.session(), v); f.close(); toast('Mot de passe changé'); })),
+    btn('Changer mon mot de passe par mail', change, '', 'lock'),
     btn('Se déconnecter', leave), s.ended ? null : btn('Supprimer mon compte', erase, 'ghost')] });
+}
+// Un mail est envoyé à l'adresse du compte : code de MIAM si l'envoi est réglé, sinon lien de Netlify.
+async function change() {
+  const v = A.session().email;
+  if (!await ask('Changer ton mot de passe ?', `Un mail va être envoyé à ${v}.`, 'Envoyer le mail')) return;
+  try { if (await A.sendCode(v, 'reset')) return askCode(v); await link(v); mailSent(v); } catch (e) { toast(e.message); }
 }
 async function leave() {
   const ended = A.session()?.ended, ok = !ended && await G.settle();

@@ -1,5 +1,5 @@
 // MIAM - onglet Stats.
-import { h, s, icon, btn, iconBtn, sheet, fmt, fmtDay, cap, toast, ask, seg } from './ui.js';
+import { h, s, icon, btn, iconBtn, sheet, fmt, fmtDay, cap, toast, ask, slider } from './ui.js';
 import * as db from './db.js';
 import * as C from './calc.js';
 import * as S from './state.js';
@@ -24,12 +24,33 @@ function calendar() {
     h('p', { class: 'legend' }, S.noNum() ? null : h('span', null, h('i', { class: 'k c-near' }, icon('check', 10)), 'calories respectées'), h('span', null, h('i', { class: 'k c-done' }), 'clôturée'), h('span', null, h('i', { class: 'k c-part' }), 'commencée')),
     past.length ? h('p', { class: 'hint' }, `${done.length} ${done.length > 1 ? 'jours clôturés' : 'jour clôturé'} sur ${past.length}` + (S.noNum() || !done.length ? '.' : `, dont ${near.length} avec les calories respectées.`)) : null);
 }
-const avg = n => { const from = C.addDays(S.today(), -n), l = S.notedDays().filter(d => d.day > from); return l.length ? { kcal: l.reduce((a, d) => a + d.kcal, 0) / l.length, p: l.reduce((a, d) => a + S.totals(d.day).p, 0) / l.length, n: l.length } : null; };
+/* ---------- Période commune à toute la page ---------- */
+const SPAN = { week: [7, '7 jours'], month: [30, '30 jours'], year: [12, '12 mois'] };
+const redraw = () => document.dispatchEvent(new Event('miam'));
+export const period = () => slider([['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année']], S.ui.period, v => { S.ui.period = v; redraw(); }, 'Période des graphiques');
+// Premier jour de la période : 7 ou 30 jours glissants, ou les 12 derniers mois.
+function since() { const t = S.today(); if (S.ui.period !== 'year') return C.addDays(t, 1 - SPAN[S.ui.period][0]); const [y, m] = t.split('-').map(Number); return C.dayStr(new Date(y, m - 12, 1)); }
+const LET = ['D', 'L', 'M', 'M', 'J', 'V', 'S'], long = d => cap(fmtDay(C.toDate(d), { weekday: 'long', day: 'numeric', month: 'long' })), monthName = d => cap(fmtDay(C.toDate(d), { month: 'long', year: 'numeric' }));
+// Une case par jour, ou par mois sur l'année.
+function slots() {
+  const t = S.today(), p = S.ui.period;
+  if (p !== 'year') return Array.from({ length: SPAN[p][0] }, (_, i) => { const d = C.addDays(since(), i); return { id: d, now: d === t, name: p === 'week' ? LET[C.toDate(d).getDay()] : i % 7 === 1 ? short(d) : '', full: long(d), days: [d] }; });
+  const [y, m] = t.split('-').map(Number);
+  return Array.from({ length: 12 }, (_, i) => { const f = new Date(y, m - 12 + i, 1), d = C.dayStr(f), n = new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate(); return { id: d, now: d.slice(0, 7) === t.slice(0, 7), name: fmtDay(f, { month: 'narrow' }), full: monthName(d), days: Array.from({ length: n }, (_, k) => C.addDays(d, k)) }; });
+}
+// Moyenne sur la période. Si rien d'autre n'est noté, la journée en cours sert de premier repère.
+function mean() {
+  const t = S.today(); let l = S.notedDays().filter(d => d.day >= since());
+  if (!l.length && S.dayKcal(t) > 0) l = [{ day: t, kcal: S.dayKcal(t) }];
+  if (!l.length) return null;
+  const a = { kcal: 0, p: 0, c: 0, f: 0, n: l.length };
+  for (const d of l) { const x = S.totals(d.day); a.kcal += d.kcal / l.length; for (const k of 'pcf') a[k] += (x[k] || 0) / l.length; }
+  return a;
+}
 function figures() {
-  const st = C.streak(S.closedSet(), S.today()), a7 = avg(7), a28 = avg(28), tg = S.targetFor(S.today());
+  const st = C.streak(S.closedSet(), S.today()), a = S.noNum() ? null : mean(), tg = S.targetFor(S.today());
   return h('section', { class: 'figs' }, S.safe().streaks ? h('div', { class: 'fig-c' }, h('p', { class: 'fv' }, st, h('small', null, st > 1 ? ' jours' : ' jour')), h('p', { class: 'hint' }, 'Série de saisie, un joker par mois')) : null,
-    S.noNum() ? null : [h('div', { class: 'fig-c' }, h('p', { class: 'fv' }, fmt(S.dayKcal(S.today())), h('small', null, ' kcal')), h('p', { class: 'hint' }, tg ? `Aujourd'hui, cible ${fmt(tg.kcal)}` : 'Aujourd\'hui')), a7 ? h('div', { class: 'fig-c' }, h('p', { class: 'fv' }, fmt(a7.kcal), h('small', null, ' kcal')), h('p', { class: 'hint' }, `Moyenne sur 7 jours${tg && Math.abs(a7.kcal - tg.kcal) <= .1 * tg.kcal ? ', proche de ta cible' : ''}`)) : null,
-      a28 ? h('div', { class: 'fig-c' }, h('p', { class: 'fv' }, fmt(a28.kcal), h('small', null, ' kcal')), h('p', { class: 'hint' }, `Moyenne sur 28 jours, ${fmt(a28.p)} g de protéines`)) : null]);
+    S.noNum() ? null : [h('div', { class: 'fig-c' }, h('p', { class: 'fv' }, fmt(S.dayKcal(S.today())), h('small', null, ' kcal')), h('p', { class: 'hint' }, tg ? `Aujourd'hui, cible ${fmt(tg.kcal)}` : 'Aujourd\'hui')), a ? h('div', { class: 'fig-c' }, h('p', { class: 'fv' }, fmt(a.kcal), h('small', null, ' kcal')), h('p', { class: 'hint' }, `Moyenne sur ${SPAN[S.ui.period][1]}`)) : null]);
 }
 /* Deux graphiques simples, dessinés à la taille réelle. */
 function chart(height, label, draw) {
@@ -41,57 +62,53 @@ function chart(height, label, draw) {
 const short = d => fmtDay(C.toDate(d), { day: 'numeric', month: 'short' });
 function bars() {
   if (S.noNum()) return null;
-  const k = S.kcalByDay(), t = S.today(), days = Array.from({ length: 14 }, (_, i) => C.addDays(t, i - 13)), tg = S.targetFor(t);
-  if (!days.some(d => k.get(d))) return h('section', { class: 'card' }, h('h2', null, 'Calories sur 14 jours'), h('p', { class: 'empty' }, 'Note un repas : il apparaît ici tout de suite.'));
-  return h('section', { class: 'card' }, h('h2', null, 'Calories sur 14 jours'), tg ? h('p', { class: 'hint' }, `En pointillés, ta cible de ${fmt(tg.kcal)} kcal`) : null, chart(168, 'Calories notées par jour sur 14 jours', (svg, W, H, tell) => {
-    const T = 20, B = 22, max = Math.max(tg?.kcal || 0, ...days.map(d => k.get(d) || 0)) * 1.05, step = W / 14, w = Math.min(18, step - 4), y = v => T + (H - T - B) * (1 - v / max);
+  const k = S.kcalByDay(), tg = S.targetFor(S.today()), year = S.ui.period === 'year', l = slots(), head = h('h2', null, `Calories sur ${SPAN[S.ui.period][1]}`);
+  // Sur l'année : moyenne des journées notées de chaque mois.
+  for (const x of l) { const v = x.days.map(d => k.get(d) || 0).filter(v => v > 0); x.n = v.length; x.v = v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; }
+  if (!l.some(x => x.v)) return h('section', { class: 'card' }, head, h('p', { class: 'empty' }, 'Note un repas : il apparaît ici tout de suite.'));
+  return h('section', { class: 'card' }, head, tg ? h('p', { class: 'hint' }, `En pointillés, ta cible de ${fmt(tg.kcal)} kcal` + (year ? '. Moyenne par jour noté.' : '')) : null, chart(190, `Calories notées sur ${SPAN[S.ui.period][1]}`, (svg, W, H, tell) => {
+    const T = 20, B = 24, max = Math.max(tg?.kcal || 0, ...l.map(x => x.v)) * 1.05, step = W / l.length, w = Math.min(26, step * .68), y = v => T + (H - T - B) * (1 - v / max), marks = [];
     svg.append(s('line', { x1: 0, x2: W, y1: H - B, y2: H - B, class: 'ax' }));
-    const marks = [];
-    days.forEach((d, i) => {
-      const v = k.get(d) || 0, x = i * step + (step - w) / 2, b = y(0), tp = y(v), r = Math.min(4, (b - tp) / 2);
-      const m = v ? s('path', { d: `M${x} ${b}V${tp + r}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}V${b}z`, class: 'col' + (d === t ? ' now' : '') }) : s('circle', { cx: x + w / 2, cy: b - 4, r: 1.5, class: 'ax-t' });
+    const hit = i => { marks.forEach((m, j) => m.classList.toggle('hi', j === i)); const x = l[i]; tell(x.v ? `${x.full} : ${fmt(x.v)} kcal${year ? ` par jour, ${x.n} ${x.n > 1 ? 'jours notés' : 'jour noté'}` : ''}` : `${x.full} : rien de noté`); };
+    l.forEach((d, i) => {
+      const x = i * step + (step - w) / 2, b = y(0), tp = y(d.v), r = Math.min(5, w / 2, (b - tp) / 2);
+      const m = d.v ? s('path', { d: `M${x} ${b}V${tp + r}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}V${b}z`, class: 'col' + (d.now ? ' now' : '') }) : s('circle', { cx: x + w / 2, cy: b - 5, r: 1.8, class: 'ax-t' });
       svg.append(m); marks.push(m);
-      if (i % 4 === 1 || (i === 13 && W > 300)) svg.append(s('text', { x: x + w / 2, y: H - 6, 'text-anchor': i === 13 ? 'end' : 'middle', class: 'ax-t' }, i === 13 ? 'auj.' : short(d)));
+      if (d.name) svg.append(s('text', { x: x + w / 2, y: H - 6, 'text-anchor': 'middle', class: 'ax-t' + (d.now ? ' ax-now' : '') }, d.name));
       svg.append(s('rect', { x: i * step, y: 0, width: step, height: H, fill: 'transparent', onClick: () => hit(i), onPointerenter: () => hit(i) }));
     });
-    const hit = i => { marks.forEach((m, j) => m.classList.toggle('hi', j === i)); tell(`${cap(fmtDay(C.toDate(days[i]), { weekday: 'long', day: 'numeric', month: 'long' }))} : ${fmt(k.get(days[i]) || 0)} kcal`); };
     if (tg) svg.append(s('line', { x1: 0, x2: W, y1: y(tg.kcal), y2: y(tg.kcal), class: 'goal' }));
     tell('Touche une barre pour voir le détail.');
   }));
 }
-function weightCard() {
+/* Radar : moyenne de la période comparée à la cible, ou aux repères des étiquettes européennes sans cible. */
+const REFS = { p: 50, c: 260, f: 70 };
+function radar() {
   if (S.noNum()) return null;
-  const all = S.weights(), pts = all.slice(-90);
-  const list = () => { const box = h('div'); const draw = () => box.replaceChildren(...S.weights().reverse().map(w => h('div', { class: 'food' }, h('button', { class: 'food-b', onClick: () => { sh.close(); A.openWeight(w.day); } }, h('span', { class: 'food-t' }, cap(fmtDay(C.toDate(w.day), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }))), `${fmt(w.kg, 1)} kg`), iconBtn('trash', 'Supprimer', () => { db.del('weights', w.id); draw(); toast('Pesée supprimée', 'Annuler', () => { db.put('weights', w); draw(); }); })))); draw(); const sh = sheet({ title: 'Toutes les pesées', full: true, body: box }); };
-  const head = h('header', { class: 'cal-h' }, h('h2', null, 'Poids'), btn('Pesée', () => A.openWeight(S.today()), 'small', 'plus'));
-  if (!pts.length) return h('section', { class: 'card' }, head, h('p', { class: 'empty' }, 'Ajoute une pesée : elle apparaît ici tout de suite.'));
-  const one = pts.length === 1;
-  const tr = C.trend(pts), d = tr.at(-1).kg - tr[0].kg;
-  return h('section', { class: 'card' }, head, h('p', { class: 'fv' }, fmt(pts.at(-1).kg, 1), h('small', null, ' kg')), h('p', { class: 'hint' }, one ? `Première pesée, le ${short(pts[0].day)}` : `Tendance : ${d > 0 ? '+' : d < 0 ? '-' : ''}${fmt(Math.abs(d), 1)} kg depuis le ${short(pts[0].day)}`),
-    chart(190, `Poids du ${short(pts[0].day)} au ${short(pts.at(-1).day)}`, (svg, W, H, tell) => {
-      const L = 34, R = 10, T = 12, B = 24, lo = Math.floor(Math.min(...pts.map(p => p.kg)) - .5), hi = Math.ceil(Math.max(...pts.map(p => p.kg)) + .5), span = Math.max(1, C.diffDays(pts[0].day, pts.at(-1).day));
-      const x = day => one ? L + (W - L - R) / 2 : L + (W - L - R) * C.diffDays(pts[0].day, day) / span, y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo)), st = Math.max(1, Math.ceil((hi - lo) / 4));
-      for (let v = lo; v <= hi; v += st) svg.append(s('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'ax' }), s('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end', class: 'ax-t' }, v));
-      if (one) svg.append(s('text', { x: x(), y: H - 6, 'text-anchor': 'middle', class: 'ax-t' }, short(pts[0].day)));
-      else svg.append(s('text', { x: L, y: H - 6, class: 'ax-t' }, short(pts[0].day)), s('text', { x: W - R, y: H - 6, 'text-anchor': 'end', class: 'ax-t' }, short(pts.at(-1).day)));
-      pts.forEach(p => svg.append(s('circle', { cx: x(p.day), cy: y(p.kg), r: one ? 6 : 3, class: one ? 'pt one' : 'pt' })));
-      if (!one) svg.append(s('path', { d: 'M' + tr.map(p => `${x(p.day).toFixed(1)} ${y(p.kg).toFixed(1)}`).join('L'), class: 'ln' }));
-      const cur = s('circle', { r: 0, class: 'cur' }); svg.append(cur);
-      const at = e => { const b = svg.getBoundingClientRect(), px = e.clientX - b.left; const i = pts.reduce((a, p, j) => Math.abs(x(p.day) - px) < Math.abs(x(pts[a].day) - px) ? j : a, 0); cur.setAttribute('r', 6); cur.setAttribute('cx', x(pts[i].day)); cur.setAttribute('cy', y(pts[i].kg)); tell(`${short(pts[i].day)} : ${fmt(pts[i].kg, 1)} kg, tendance ${fmt(tr[i].kg, 1)} kg`); };
-      svg.onpointermove = at; svg.onpointerdown = at;
-      tell(one ? 'La ligne de tendance commence à la pesée d\'un deuxième jour.' : 'Points : pesées. Ligne : tendance.');
-    }), h('button', { class: 'link', onClick: list }, 'Voir toutes les pesées'));
+  const a = mean(), tg = S.targetFor(S.today()), ref = tg || REFS, head = h('h2', null, `Équilibre sur ${SPAN[S.ui.period][1]}`);
+  if (!a) return h('section', { class: 'card' }, head, h('p', { class: 'empty' }, 'Note un repas : tes protéines, glucides et lipides s\'affichent ici.'));
+  const AX = [['p', 'Protéines', -90], ['c', 'Glucides', 30], ['f', 'Lipides', 150]], pct = k => a[k] / Math.max(1, ref[k]);
+  return h('section', { class: 'card' }, head, h('p', { class: 'hint' }, tg ? 'En orange ta moyenne par jour, en pointillés ta cible' : 'En orange ta moyenne par jour, en pointillés le repère général'), chart(292, AX.map(([k, n]) => `${n} ${fmt(a[k])} g pour ${fmt(ref[k])}`).join(', '), (svg, W, H, tell) => {
+    const R = Math.min(118, W * .34), cx = W / 2, cy = R + 56, top = 1.5, at = (deg, v) => [cx + Math.cos(deg * Math.PI / 180) * R * v / top, cy + Math.sin(deg * Math.PI / 180) * R * v / top], poly = v => AX.map(([k, , d]) => at(d, typeof v === 'number' ? v : Math.max(.03, Math.min(top, v[k]))).map(x => x.toFixed(1)).join(',')).join(' ');
+    for (const v of [.5, 1.5]) svg.append(s('polygon', { points: poly(v), class: 'rd-g' }));
+    for (const [, , d] of AX) { const [x, y] = at(d, top); svg.append(s('line', { x1: cx, y1: cy, x2: x, y2: y, class: 'rd-g' })); }
+    svg.append(s('polygon', { points: poly({ p: pct('p'), c: pct('c'), f: pct('f') }), class: 'rd-v' }), s('polygon', { points: poly(1), class: 'rd-t' }));
+    for (const [k, n, d] of AX) {
+      const v = Math.max(.03, Math.min(top, pct(k))), [x, y] = at(d, v), up = d === -90, [lx, ly] = at(d, top), tx = up ? cx : d === 30 ? Math.min(lx, W - 52) : Math.max(lx, 52), ty = up ? ly - 30 : ly + 24, anchor = 'middle';
+      svg.append(s('circle', { cx: x, cy: y, r: 5, class: 'rd-d' }), s('text', { x: tx, y: ty, 'text-anchor': anchor, class: 'rd-n' }, n), s('text', { x: tx, y: ty + 18, 'text-anchor': anchor, class: 'ax-t' }, `${fmt(a[k])} / ${fmt(ref[k])} g`));
+    }
+    tell(`Moyenne sur ${a.n} ${a.n > 1 ? 'jours notés' : 'jour noté'}.`);
+  }));
 }
 const hm = m => `${Math.floor(m / 60)} h ${C.pad(Math.round(m) % 60)}`;
-const PERIODS = [['day', 'Jour'], ['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année']];
 function sleepCard() {
-  const all = S.sleeps(), t = S.today(), v = { by: 'day', value: true, goal: true, trend: false, smooth: true, ...(db.settings().sleepView || {}) };
+  const all = S.sleeps(), t = S.today(), v = { value: true, goal: true, trend: false, smooth: true, ...(db.settings().sleepView || {}), by: S.ui.period === 'year' ? 'month' : 'day' };
   const set = patch => db.saveSettings({ sleepView: { ...v, ...patch } });
   const list = () => { const box = h('div'); const draw = () => box.replaceChildren(...S.sleeps().reverse().map(w => h('div', { class: 'food' }, h('button', { class: 'food-b', onClick: () => { sh.close(); A.openSleep(w.day); } }, h('span', { class: 'food-t' }, cap(fmtDay(C.toDate(w.day), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }))), hm(w.min)), iconBtn('trash', 'Supprimer', () => { db.del('sleep', w.id); draw(); toast('Nuit supprimée', 'Annuler', () => { db.put('sleep', w); draw(); }); })))); draw(); const sh = sheet({ title: 'Toutes les nuits', full: true, body: box }); };
-  const head = h('header', { class: 'cal-h' }, h('h2', null, 'Sommeil'), btn('Nuit', () => A.openSleep(t), 'small', 'plus'));
-  const tabs = seg(PERIODS, v.by, by => set({ by }), 'Période'), more = all.length ? h('button', { class: 'link', onClick: list }, 'Voir toutes les nuits') : null;
-  const pts = C.sleepGroups(all, v.by, t);
-  if (!pts.length) return h('section', { class: 'card' }, head, all.length ? tabs : null, h('p', { class: 'empty' }, all.length ? 'Aucune nuit notée sur les 14 derniers jours.' : 'Objectif : 7 à 8 h. Note une nuit : elle apparaît ici tout de suite.'), more);
+  const head = h('header', { class: 'cal-h' }, h('h2', null, `Sommeil sur ${SPAN[S.ui.period][1]}`), btn('Nuit', () => A.openSleep(t), 'small', 'plus'));
+  const more = all.length ? h('button', { class: 'link', onClick: list }, 'Voir toutes les nuits') : null;
+  const from = since(), kept = all.filter(x => x.day >= from && x.day <= t), pts = v.by === 'day' ? kept.map(x => ({ day: x.day, min: x.min, n: 1 })) : C.sleepGroups(kept, 'month', t);
+  if (!pts.length) return h('section', { class: 'card' }, head, h('p', { class: 'empty' }, all.length ? `Aucune nuit notée sur ${SPAN[S.ui.period][1]}.` : 'Objectif : 7 à 8 h. Note une nuit : elle apparaît ici tout de suite.'), more);
   const one = pts.length === 1;
   const name = d => fmtDay(C.toDate(d), v.by === 'year' ? { year: 'numeric' } : v.by === 'month' ? { month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' });
   const full = p => v.by === 'day' ? cap(fmtDay(C.toDate(p.day), { weekday: 'long', day: 'numeric', month: 'long' })) : v.by === 'week' ? `Semaine du ${name(p.day)}` : cap(fmtDay(C.toDate(p.day), v.by === 'month' ? { month: 'long', year: 'numeric' } : { year: 'numeric' }));
@@ -117,7 +134,7 @@ function sleepCard() {
     tell(one ? `${full(pts[0])} : ${hm(Math.round(mean))}. La courbe se trace à partir de deux points.` : `Moyenne : ${hm(Math.round(mean))}. Touche la courbe pour le détail.`);
   });
   const keys = h('div', { class: 'keys', role: 'group', 'aria-label': 'Afficher sur la courbe' }, [['value', 'Valeur'], ['goal', 'Objectif'], ['trend', 'Tendance'], ['smooth', 'Lissage']].map(([k, n]) => h('button', { class: 'key k-' + k, 'aria-pressed': String(v[k]), onClick: () => set({ [k]: !v[k] }) }, h('i', null), n)));
-  return h('section', { class: 'card' }, head, tabs, plot, keys, more);
+  return h('section', { class: 'card' }, head, plot, keys, more);
 }
 function adaptive() {
   if (S.noNum()) return null;
@@ -132,4 +149,4 @@ function adaptive() {
     if (await ask('Nouvelle cible', `Ta cible passerait de ${fmt(S.targetFor(S.today())?.kcal)} à ${fmt(nt.kcal)} kcal par jour.`, 'Adopter')) { db.put('profile', np); S.saveTarget(nt); toast('Cible ajustée'); }
   }, ''));
 }
-export const view = () => [h('h1', null, 'Stats'), figures(), calendar(), bars(), weightCard(), sleepCard(), adaptive()];
+export const view = () => [h('h1', null, 'Stats'), figures(), calendar(), bars(), radar(), sleepCard(), adaptive()];

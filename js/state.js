@@ -2,13 +2,13 @@
 import * as db from './db.js';
 import * as C from './calc.js';
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.6.0';
 export const GITHUB = 'mathisbilly55-hash';
 export const MEALS = [['pdj', 'Petit-déjeuner'], ['dej', 'Déjeuner'], ['din', 'Dîner'], ['col', 'Collation']];
 export const mealName = id => MEALS.find(m => m[0] === id)?.[1] || 'Repas';
 // Le bouton + ajoute au jour affiché dans le Journal ; depuis les autres onglets, toujours à aujourd'hui.
 export const addDay = () => ui.tab === 'journal' ? ui.day : today();
-export const ui = { tab: 'journal', day: null, month: null, foodsTab: 'fav' };
+export const ui = { tab: 'journal', day: null, month: null, foodsTab: 'fav', period: 'week' };
 
 export const today = () => C.todayStr(new Date(), db.settings().dayEnd || 0);
 export function mealNow() { const n = new Date(), t = n.getHours() + n.getMinutes() / 60; return t < 4 ? 'din' : t < 10.75 ? 'pdj' : t < 15 ? 'dej' : t < 18 ? 'col' : 'din'; }

@@ -1,15 +1,17 @@
 // MIAM - onglet Profil, premier lancement, sauvegarde, rappels.
-import { h, s as svg, icon, btn, field, text, numIn, seg, toggle, row, sheet, toast, ask, fmt, giveFile, pickFile, closeAll, framed } from './ui.js';
+import { h, s as svg, icon, btn, field, text, seg, toggle, row, sheet, toast, ask, fmt, giveFile, pickFile, closeAll, framed, isIOS } from './ui.js';
 export { framed };
 import * as db from './db.js';
 import * as C from './calc.js';
 import * as S from './state.js';
 import * as G from './sync.js';
 import * as A from './account.js';
+import { numIn } from './wheel.js';
+import { avatar, openMyPhoto } from './photo.js';
+import { setOn, pop } from './sfx.js';
 import { openAccount, openAuth } from './login.js';
 
 const redraw = () => document.dispatchEvent(new Event('miam'));
-export const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const logo = size => h('img', { src: './logo.png', alt: 'Logo MIAM', width: size, height: size, class: 'logo', style: { 'border-radius': size * .225 + 'px' } });
 
@@ -18,7 +20,7 @@ function bodyForm(p) {
   const now = S.lastKg();
   const f = {
     name: text(p.name || '', { maxlength: 40, autocomplete: 'given-name' }), sex: seg([['F', 'Femme'], ['H', 'Homme']], p.sex, null, 'Sexe biologique'),
-    birth: h('input', { type: 'date', class: 'in', value: p.birth || '', max: S.today(), min: '1910-01-01' }), height: numIn(p.height), kg: numIn(now), fat: numIn(p.bodyfat),
+    birth: h('input', { type: 'date', class: 'in', value: p.birth || '', max: S.today(), min: '1910-01-01' }), height: numIn(p.height, { w: { i: 3, u: 'cm' } }), kg: numIn(now, { w: { i: 3, d: 1, u: 'kg' } }), fat: numIn(p.bodyfat, { w: { i: 2, d: 1, u: '%' } }),
     act: h('select', { class: 'in' }, [[1.2, 'Sédentaire : bureau, pas de sport'], [1.375, 'Légère : 1 à 3 séances par semaine'], [1.55, 'Modérée : 3 à 5 séances'], [1.725, 'Soutenue : 6 à 7 séances'], [1.9, 'Très soutenue : deux fois par jour']].map(([v, t]) => h('option', { value: v, selected: v === (p.activity || 1.2) }, t))),
   };
   const err = h('p', { class: 'err', role: 'alert' });
@@ -74,7 +76,7 @@ export function openTarget() {
     foot: btn(t0.none === 'profile' ? 'Compléter mes informations' : t0.none ? 'Fermer' : 'Utiliser cette cible', () => { const { d, t } = f.read(); sh.close(); if (t.none === 'profile') return openBody(); if (t.none) return; db.put('profile', { ...S.profile(), ...d }); S.saveTarget(t); toast('Cible enregistrée'); }, 'primary') });
 }
 function openManual(p, t) {
-  const cur = S.targetFor(S.today()) || t, k = numIn(Math.round(cur.kcal)), a = numIn(Math.round(cur.p)), b = numIn(Math.round(cur.c)), c = numIn(Math.round(cur.f)), err = h('p', { class: 'err', role: 'alert' });
+  const cur = S.targetFor(S.today()) || t, k = numIn(Math.round(cur.kcal), { w: { i: 4, u: 'kcal' } }), [a, b, c] = ['p', 'c', 'f'].map(x => numIn(Math.round(cur[x]), { w: { i: 3, u: 'g' } })), err = h('p', { class: 'err', role: 'alert' });
   const min = Math.round(S.safe().canLose ? Math.min(t.tdee, t.floor) : t.tdee);
   const sh = sheet({ title: 'Ajuster ma cible', body: [field('Calories par jour', k, `Minimum ${fmt(min)} kcal.`), h('div', { class: 'grid3' }, field('Protéines (g)', a), field('Glucides (g)', b), field('Lipides (g)', c)), err], foot: btn('Enregistrer', () => {
     const v = [k, a, b, c].map(x => C.parseNum(x.value));
@@ -214,10 +216,11 @@ export function view() {
   const end = h('select', { class: 'in mini', 'aria-label': 'Ma journée se termine à', onChange: e => { db.saveSettings({ dayEnd: Number(e.target.value) }); S.ui.day = S.today(); redraw(); } }, [0, 1, 2, 3, 4, 5].map(x => h('option', { value: x, selected: (st.dayEnd || 0) === x }, x ? `${x} h du matin` : 'minuit')));
   const admin = A.session() ? A.isAdmin() : !!G.github();
   const g = { lose: 'Perdre', keep: 'Maintenir', gain: 'Prendre' }[p.goal || 'keep'];
-  return [h('section', { class: 'me' }, h('h1', null, p.name || (admin && !A.session() ? 'Mathis' : 'Mon profil')), admin ? h('p', { class: 'hint' }, 'Administrateur') : null),
+  return [h('section', { class: 'me' }, h('button', { class: 'ava-b', 'aria-label': 'Changer ma photo', onClick: openMyPhoto }, avatar(p.name, 'big'), h('span', { class: 'ava-e' }, icon('photo', 16))), h('div', null, h('h1', null, p.name || (admin && !A.session() ? 'Mathis' : 'Mon profil')), admin ? h('p', { class: 'hint' }, 'Administrateur') : null)),
+    h('div', { class: 'rows' }, row('lock', 'Mon compte et mot de passe', A.session() ? A.session().email : 'Se connecter ou créer un compte', openAccount), row('sync', 'Sauvegarde automatique', syncText(), openSync)),
     h('div', { class: 'rows' }, row('profile', 'Mes informations', p.height ? `${fmt(p.height)} cm` + (S.noNum() || !S.lastKg() ? '' : `, ${fmt(S.lastKg(), 1)} kg`) : 'À compléter', openBody), row('target', 'Ma cible', !sf.canTarget ? 'Non calculée' : t && !S.noNum() ? `${g}, ${fmt(t.kcal)} kcal par jour` : t ? g : 'À calculer', openTarget), row('heart', 'Santé', sf.answered ? 'Réponses enregistrées' : 'Quelques questions pour t\'éviter les mauvais conseils', openHealth), row('clock', 'Jeûne', p.fasting && sf.canFast ? `${p.fastHours || 14} h` : 'Désactivé', openFasting), row('bell', 'Rappels', 'Dans ton calendrier', openReminders)),
-    h('div', { class: 'rows' }, row('lock', 'Mon compte', A.session() ? A.session().email : 'Se connecter ou créer un compte', openAccount), row('sync', 'Sauvegarde automatique', syncText(), openSync), row('save', 'Copie de secours', 'Fichier, en plus', openBackup), row('search', 'Tester Open Food Facts', 'Vérifie la recherche de produits en ligne', openOffTest)),
-    h('div', { class: 'rows' }, h('div', { class: 'row theme' }, h('span', { class: 'row-i' }, icon('sun')), h('span', { class: 'row-t' }, 'Thème'), seg([['dark', 'Sombre'], ['light', 'Clair'], ['auto', 'Auto']], window.miamTheme.get(), v => { window.miamTheme.set(v); redraw(); }, 'Thème'), themeHours()), toggle('Mode sans chiffres', S.noNum(), v => db.put('profile', { ...S.profile(), noNumbers: v }), 'Cache les calories, les macros et le poids'), h('div', { class: 'row' }, h('span', { class: 'row-t' }, 'Ma journée se termine à'), end)),
+    h('div', { class: 'rows' }, row('save', 'Copie de secours', 'Fichier, en plus', openBackup), row('search', 'Tester Open Food Facts', 'Vérifie la recherche de produits en ligne', openOffTest)),
+    h('div', { class: 'rows' }, h('div', { class: 'row theme' }, h('span', { class: 'row-i' }, icon('sun')), h('span', { class: 'row-t' }, 'Thème'), seg([['dark', 'Sombre'], ['light', 'Clair'], ['auto', 'Auto']], window.miamTheme.get(), v => { window.miamTheme.set(v); redraw(); }, 'Thème'), themeHours()), toggle('Sons et vibrations', !st.mute, v => { db.saveSettings({ mute: !v }); setOn(v); if (v) setTimeout(pop, 60); }), toggle('Mode sans chiffres', S.noNum(), v => db.put('profile', { ...S.profile(), noNumbers: v }), 'Cache les calories, les macros et le poids'), h('div', { class: 'row' }, h('span', { class: 'row-t' }, 'Ma journée se termine à'), end)),
     h('div', { class: 'rows' }, row('lock', 'Vie privée', null, openPrivacy), row('info', 'À propos', `MIAM ${S.VERSION}`, openAbout), A.session() ? null : row('trash', 'Effacer toutes mes données', null, wipe))];
 }
 

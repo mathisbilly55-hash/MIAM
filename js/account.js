@@ -49,6 +49,19 @@ export const recover = email => ask('/recover', { json: { email } });
 export const verify = async (type, token, password) => build(await ask('/verify', { json: { type, token, ...(password ? { password } : {}) } }));
 export const setPassword = (s, password) => ask('/user', { method: 'PUT', json: { password }, token: s.access });
 
+// Code à 6 chiffres envoyé par mail. Renvoie faux si l'envoi de mails de MIAM n'est pas encore réglé sur Netlify.
+async function mail(json) {
+  let r;
+  try { r = await fetch(BASE + '/api/mail', { method: 'POST', cache: 'no-store', credentials: 'omit', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) }); }
+  catch { throw new Known('Connexion impossible. Vérifie ton réseau.', 'net'); }
+  if (r.ok) return true;
+  if (r.status === 501 || r.status === 404) return false;
+  const e = (await r.json().catch(() => ({}))).error;
+  throw new Known({ attendre: 'Un code vient déjà de partir. Patiente une minute.', trop: 'Trop d\'essais. Réessaie dans une heure.', code: 'Ce code est incorrect ou expiré.', passe: 'Choisis un mot de passe plus long.' }[e] || 'L\'envoi a échoué. Réessaie dans un instant.');
+}
+export const sendCode = (email, why) => mail({ a: 'send', email, why });
+export const useCode = (email, code, password, name) => mail({ a: 'set', email, code, password, name });
+
 const ENDED = 'Reconnecte-toi dans Profil, Mon compte.';
 let going = null;
 export async function fresh(force) {

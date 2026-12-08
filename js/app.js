@@ -1,5 +1,5 @@
 // MIAM - démarrage et navigation.
-import { h, icon, anySheet, toast } from './ui.js';
+import { h, icon, anySheet, toast, hap } from './ui.js';
 import * as db from './db.js';
 import * as S from './state.js';
 import * as G from './sync.js';
@@ -9,29 +9,101 @@ import * as St from './stats.js';
 import * as F from './foods.js';
 import * as P from './profile.js';
 import * as L from './login.js';
+import { avatar } from './photo.js';
+import { check as gold } from './gold.js';
+import { tick, pop, setOn } from './sfx.js';
 
+const TABS = ['journal', 'stats', 'foods', 'profile'], NAMES = { journal: 'Journal', stats: 'Stats', foods: 'Aliments', profile: 'Profil' };
 const VIEWS = { journal: J.view, stats: St.view, foods: F.view, profile: P.view };
-const main = document.getElementById('main'), nav = document.getElementById('nav'), scroll = {};
-let shown = null, queued = false;
+const main = document.getElementById('main'), nav = document.getElementById('nav');
+
+/* ---------- Pages côte à côte ---------- */
+const pages = Object.fromEntries(TABS.map(id => { const fix = h('div', { class: 'fix' }), scr = h('div', { class: 'scr' }); return [id, { fix, scr, el: h('section', { class: 'page off', 'data-page': id, 'aria-label': NAMES[id] }, fix, scr), dirty: true }]; }));
+const track = h('div', { id: 'track' }, TABS.map(id => pages[id].el));
+pages.journal.fix.append(J.strip()); pages.stats.fix.append(St.period());
+let cur = null, pos = 0, queued = false, settleT = 0, ate = -1e4;
+const setPos = p => { pos = p; track.style.setProperty('--p', p); };
+function paint(id) {
+  const pg = pages[id]; pg.dirty = false;
+  let kids;
+  try { kids = VIEWS[id]().flat(Infinity).filter(Boolean); }
+  catch (e) { console.error(e); kids = [h('p', { class: 'empty' }, 'Cet écran n\'a pas pu s\'afficher. Tes données sont intactes : change d\'onglet, ou ferme puis rouvre MIAM.')]; }
+  const y = pg.scr.scrollTop;
+  pg.scr.replaceChildren(...kids);
+  // Ne pas toucher au défilement s'il est déjà bon : sur iPhone, cela couperait l'élan du doigt.
+  if (Math.abs(pg.scr.scrollTop - y) > 1) pg.scr.scrollTop = y;
+  if (id === 'journal') J.syncStrip();
+}
+function light(id) { for (const b of nav.querySelectorAll('[data-tab]')) { const on = b.dataset.tab === id; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); } }
+// Pendant un glissement, toutes les pages sont visibles ; ensuite seule la page choisie le reste.
+function open() { clearTimeout(settleT); for (const id of TABS) { if (pages[id].dirty) paint(id); pages[id].el.classList.remove('off'); } }
+function settle() { for (const id of TABS) { pages[id].el.classList.toggle('off', id !== cur); pages[id].el.inert = id !== cur; } track.className = ''; }
+function slideTo(id, anim) {
+  cur = id; light(id);
+  if (!anim) { setPos(TABS.indexOf(id)); return settle(); }
+  open(); track.className = 'anim'; track.getBoundingClientRect(); setPos(TABS.indexOf(id));
+  settleT = setTimeout(settle, 340);
+}
 function render() {
   queued = false;
-  const key = S.ui.tab + (S.ui.tab === 'journal' ? S.ui.day : '');
-  if (shown && shown !== key) scroll[shown] = main.scrollTop;
-  const y = shown === key || (S.ui.tab === 'journal' && shown?.startsWith('journal')) ? main.scrollTop : scroll[key] || 0;
-  let kids;
-  try { kids = VIEWS[S.ui.tab]().flat(Infinity).filter(Boolean); }
-  catch (e) { console.error(e); kids = [h('p', { class: 'empty' }, 'Cet écran n\'a pas pu s\'afficher. Tes données sont intactes : change d\'onglet, ou ferme puis rouvre MIAM.')]; }
-  main.replaceChildren(...kids);
-  shown = key;
-  // Ne pas toucher au défilement s'il est déjà bon : sur iPhone, cela couperait l'élan du doigt.
-  if (Math.abs(main.scrollTop - y) > 1) main.scrollTop = y;
-  for (const b of nav.querySelectorAll('[data-tab]')) { const on = b.dataset.tab === S.ui.tab; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
+  for (const id of TABS) pages[id].dirty = true;
+  paint(S.ui.tab);
+  if (cur !== S.ui.tab) slideTo(S.ui.tab, cur !== null);
+  face();
 }
 const refresh = () => { if (!queued) { queued = true; requestAnimationFrame(render); } };
 document.addEventListener('miam', refresh);
+const go = (id, tap) => { if (id !== S.ui.tab) { S.ui.tab = id; if (tap && id === 'journal') S.ui.day = S.today(); } if (id !== cur) refresh(); else slideTo(id, true); };
+const face = () => { const b = document.getElementById('me'); b.replaceChildren(avatar(S.profile().name)); };
+// Un glissement ne doit pas compter en plus comme un appui.
+addEventListener('click', e => { if (e.timeStamp - ate < 350 && e.isTrusted && e.target.closest('#app')) { e.preventDefault(); e.stopPropagation(); } }, true);
 
-const tab = (id, label) => h('button', { class: 'tab', 'data-tab': id, onClick: () => { if (S.ui.tab === id) return main.scrollTo({ top: 0, behavior: 'smooth' }); S.ui.tab = id; if (id === 'journal') S.ui.day = S.today(); refresh(); } }, icon(id, 24), h('span', null, label));
-nav.append(tab('journal', 'Journal'), tab('stats', 'Stats'), h('div', { class: 'fab-w' }, h('button', { class: 'fab', 'aria-label': 'Ajouter', onClick: A.openPlus }, icon('plus', 30))), tab('foods', 'Aliments'), tab('profile', 'Profil'));
+// Glisser la page vers la gauche ou la droite.
+(() => {
+  let s = null;
+  main.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' || !e.isPrimary || anySheet() || e.target.closest('.entry, .chart, .noswipe, input, select')) return; s = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId, on: false }; });
+  main.addEventListener('pointermove', e => {
+    if (!s || e.pointerId !== s.id) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (!s.on) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { s = null; return; }
+      if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+      s.on = true; s.x0 = e.clientX; s.p0 = pos; try { main.setPointerCapture(e.pointerId); } catch { /* sans gravité */ }
+      open(); track.className = '';
+    }
+    let p = s.p0 - (e.clientX - s.x0) / main.clientWidth;
+    if (p < 0) p *= .3; else if (p > 3) p = 3 + (p - 3) * .3;
+    setPos(p);
+  });
+  const end = e => {
+    if (!s || e.pointerId !== s.id) return;
+    const g = s; s = null; if (!g.on) return;
+    ate = e.timeStamp;
+    const i = TABS.indexOf(cur), dx = e.clientX - g.x0, fast = Math.abs(dx) / Math.max(1, e.timeStamp - g.t) > .35 && Math.abs(dx) > 30, step = e.type === 'pointerup' && (Math.abs(dx) > main.clientWidth * .24 || fast) ? -Math.sign(dx) : 0;
+    const to = TABS[Math.max(0, Math.min(3, i + step))];
+    if (to !== cur) tick();
+    go(to);
+  };
+  main.addEventListener('pointerup', end); main.addEventListener('pointercancel', end);
+})();
+// Glisser le doigt sur la barre du bas : les pages suivent.
+(() => {
+  let s = null;
+  const at = x => { const r = nav.getBoundingClientRect(), c = (x - r.left) / r.width * 5 - .5; return Math.max(0, Math.min(3, c <= 1 ? c : c >= 3 ? c - 1 : 1 + (c - 1) / 2)); };
+  nav.addEventListener('pointerdown', e => { if (e.isPrimary && !anySheet()) s = { x: e.clientX, id: e.pointerId, on: false, n: TABS.indexOf(cur) }; });
+  nav.addEventListener('pointermove', e => {
+    if (!s || e.pointerId !== s.id) return;
+    if (!s.on) { if (Math.abs(e.clientX - s.x) < 14) return; s.on = true; try { nav.setPointerCapture(e.pointerId); } catch { /* sans gravité */ } open(); track.className = 'follow'; }
+    const p = at(e.clientX), n = Math.round(p); setPos(p);
+    if (n !== s.n) { s.n = n; tick(); light(TABS[n]); }
+  });
+  const end = e => { if (!s || e.pointerId !== s.id) return; const g = s; s = null; if (!g.on) return; ate = e.timeStamp; go(e.type === 'pointerup' ? TABS[g.n] : cur); };
+  nav.addEventListener('pointerup', end); nav.addEventListener('pointercancel', end);
+})();
+
+const tab = (id, label) => h('button', { class: 'tab', 'data-tab': id, onClick: () => { if (S.ui.tab !== id) return go(id, true); pages[id].scr.scrollTo({ top: 0, behavior: 'smooth' }); if (id === 'journal' && S.ui.day !== S.today()) { S.ui.day = S.today(); refresh(); } } }, icon(id, 24), h('span', null, label));
+nav.append(tab('journal', 'Journal'), tab('stats', 'Stats'), h('div', { class: 'fab-w' }, hap(h('button', { class: 'fab', 'aria-label': 'Ajouter', onClick: () => { pop(); A.openPlus(); } }, icon('plus', 30)))), tab('foods', 'Aliments'), tab('profile', 'Profil'));
+document.getElementById('me').addEventListener('click', () => go('profile'));
 
 // Après la fermeture du clavier, l'iPhone laisse parfois toute la page décalée : on la remet en place.
 addEventListener('focusout', () => setTimeout(() => { if (!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName) && (scrollX || scrollY)) scrollTo(0, 0); }, 120));
@@ -42,6 +114,10 @@ function rollDay() { const t = S.today(); if (day0 && t !== day0) { if (S.ui.day
   await db.open();
   db.purge();
   S.ui.day = day0 = S.today();
+  setOn(!db.settings().mute);
+  gold(true);
+  db.onChange(st => { if (['entries', 'targets', 'profile', 'merged', 'days'].includes(st)) try { gold(st === 'merged'); } catch (e) { console.error(e); } });
+  main.replaceChildren(track);
   db.onChange(st => { if (st === 'quiet') return; if (st === 'write-error') toast('Enregistrement impossible. Libère de la place sur l\'appareil et sauvegarde tes données.'); refresh(); });
   const badge = document.getElementById('sync');
   const mark = () => { const on = !!G.cfg(), e = G.state.error; badge.className = e ? 'bad' : G.state.busy ? 'busy' : ''; badge.hidden = !on; badge.replaceChildren(icon('sync', 18), e ? 'Non sauvegardé' : G.state.busy ? '' : G.state.dirty ? '' : 'Sauvegardé'); badge.setAttribute('aria-label', P.syncText()); };
@@ -60,11 +136,8 @@ function rollDay() { const t = S.today(); if (day0 && t !== day0) { if (S.ui.day
   if ('serviceWorker' in navigator && !P.framed) {
     try {
       const reg = await navigator.serviceWorker.register('./sw.js');
-      const offer = w => toast('Nouvelle version disponible', 'Mettre à jour', () => { if (anySheet()) return toast('Termine ta saisie, puis réessaie.', 'Mettre à jour', () => w.postMessage('skip')); w.postMessage('skip'); });
-      if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
-      reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w); }); });
       const had = !!navigator.serviceWorker.controller; let once = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !once) { once = true; location.reload(); } });
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had || once) return; once = true; const again = () => anySheet() || document.querySelector('.hello') ? setTimeout(again, 1500) : location.reload(); again(); });
       document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
     } catch { /* l'application fonctionne aussi sans */ }
   }

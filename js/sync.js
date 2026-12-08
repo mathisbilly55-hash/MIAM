@@ -35,14 +35,15 @@ export async function checkRepo(c) {
 const LOGS = ['entries', 'days', 'water', 'weights', 'fasts', 'sleep'];
 const FIXED = { 'profile.json': ['profile', 'targets', 'containers'], 'foods.json': ['foods', 'recipes', 'templates'] };
 const month = r => /^\d{4}-\d\d/.test(r.day || r.id) ? (r.day || r.id).slice(0, 7) : '0000-00';
-const pathOf = (s, r) => LOGS.includes(s) ? `logs/${month(r)}.json` : Object.keys(FIXED).find(p => FIXED[p].includes(s));
+const PATHS = /^(profile|foods)\.json$|^logs\/\d{4}-\d\d\.json$|^photos\/[\w-]{1,64}\.json$/;
+const pathOf = (s, r) => s === 'photos' ? `photos/${r.id}.json` : LOGS.includes(s) ? `logs/${month(r)}.json` : Object.keys(FIXED).find(p => FIXED[p].includes(s));
 // Fichiers à renvoyer. Tout est vérifié au démarrage, puis seulement ce qui a changé.
 let todo = new Set(), full = true;
 export const markAll = () => { full = true; };
 function localFiles(only) {
   const f = {}, want = p => !only || only.has(p);
   for (const p in FIXED) if (want(p)) f[p] = Object.fromEntries(FIXED[p].map(s => [s, db.raw(s)]));
-  for (const s of LOGS) for (const r of db.raw(s)) { const p = pathOf(s, r); if (want(p)) ((f[p] ||= {})[s] ||= []).push(r); }
+  for (const s of [...LOGS, 'photos']) for (const r of db.raw(s)) { const p = pathOf(s, r); if (want(p)) ((f[p] ||= {})[s] ||= []).push(r); }
   return f;
 }
 // Empreinte courte d'un fichier, pour savoir s'il a changé sans le garder en double.
@@ -58,7 +59,7 @@ async function list(c, dir) {
 // Les deux destinations possibles. write renvoie la nouvelle version, ou null si un autre appareil a écrit entre-temps.
 const inGitHub = c => ({
   key: `github:${c.owner}/${c.repo}`,
-  async list() { await checkRepo(c); return new Map([...await list(c, ''), ...await list(c, 'logs')].map(x => [x.path, x.sha])); },
+  async list() { await checkRepo(c); return new Map([...await list(c, ''), ...await list(c, 'logs'), ...await list(c, 'photos')].map(x => [x.path, x.sha])); },
   async read(path) { const r = await call(c, 'GET', '/contents/' + path, null, true); if (r.status === 404) return null; if (!r.ok) throw new SyncError(`Lecture de ${path} impossible (${r.status}).`); return { text: await r.text() }; },
   async write(path, t, sha) {
     const r = await call(c, 'PUT', '/contents/' + path, { message: `MIAM : ${path}`, content: b64(t), ...(sha ? { sha } : {}) });
@@ -83,7 +84,7 @@ async function pass(box, only, reread) {
   for (const p of reread) if (!remote.has(p)) remote.set(p, '');
   const info = db.syncInfo(), seen = info.box && info.box !== box.key ? {} : { ...info.seen }, theirs = {}, check = only && new Set([...only, ...reread]);
   for (const [path, sha] of remote) {
-    if (!/^(profile|foods)\.json$|^logs\/\d{4}-\d\d\.json$/.test(path) || (seen[path]?.sha === sha && !reread.has(path))) continue;
+    if (!PATHS.test(path) || (seen[path]?.sha === sha && !reread.has(path))) continue;
     const x = await box.read(path);
     if (!x) { remote.delete(path); continue; }
     const t = x.text, now = x.sha || sha;

@@ -1,15 +1,18 @@
-// MIAM - ajouter un aliment : recherche, quantité, création, ajout rapide, pesée, sommeil, recettes, repas types.
-import { h, icon, btn, iconBtn, field, text, numIn, seg, sheet, toast, brief, ask, fmt, buzz } from './ui.js';
+// MIAM - ajouter un aliment : recherche, quantité, création, ajout rapide, sommeil, recettes, repas types.
+import { h, icon, btn, iconBtn, field, text, seg, sheet, hap, toast, brief, ask, fmt, buzz } from './ui.js';
 import * as db from './db.js';
 import * as C from './calc.js';
 import * as S from './state.js';
+import { numIn, wheels } from './wheel.js';
+import { pop, done as chime } from './sfx.js';
+import { photoField, thumb, savePhoto } from './photo.js';
 
 /* ---------- Petites vues partagées ---------- */
 export const macroLine = n => `P ${fmt(n.p)}, G ${fmt(n.c)}, L ${fmt(n.f)} g`;
 const tags = f => [f.nutri ? 'Nutri-Score ' + f.nutri : null, f.nova ? 'NOVA ' + f.nova : null].filter(Boolean);
 export function foodRow(f, onTap, end) {
   const sub = [f.brand || (f.src === 'ciqual' ? 'Aliment de base' : f.src === 'manual' ? 'Créé par toi' : ''), f.code].filter(Boolean).join(', ');
-  return h('div', { class: 'food' }, h('button', { class: 'food-b', onClick: onTap }, h('span', { class: 'food-t' }, h('span', { class: 'food-n' }, f.fav ? h('span', { class: 'fav', 'aria-label': 'Favori' }, '★ ') : null, f.name), sub ? h('span', { class: 'hint' }, sub) : null),
+  return h('div', { class: 'food' }, h('button', { class: 'food-b', onClick: onTap }, f.recipeId ? thumb('rec-' + f.recipeId) : null, h('span', { class: 'food-t' }, h('span', { class: 'food-n' }, f.fav ? h('span', { class: 'fav', 'aria-label': 'Favori' }, '★ ') : null, f.name), sub ? h('span', { class: 'hint' }, sub) : null),
     S.noNum() ? null : h('span', { class: 'food-k' }, f.per?.kcal === null || f.per?.kcal === undefined ? '-' : fmt(f.per.kcal), h('small', null, ` kcal/100 ${f.base || 'g'}`))), end || null);
 }
 // Marque, enseigne et code-barres : de quoi reconnaître le bon produit et éviter les doublons.
@@ -43,7 +46,7 @@ export function openAdd({ meal = S.mealNow(), day = S.addDay(), focus = true, pi
       const rec = S.recents(), fav = rec.filter(f => f.fav), rest = rec.filter(f => !f.fav);
       const tpl = pick ? [] : db.all('templates');
       list.replaceChildren(
-        ...(tpl.length ? [h('h3', null, 'Repas types'), ...tpl.map(t => h('div', { class: 'food' }, h('button', { class: 'food-b', onClick: () => { applyTemplate(t, m, day); sh.close(); } }, h('span', { class: 'food-t' }, h('span', { class: 'food-n' }, t.name), h('span', { class: 'hint' }, t.items.map(i => i.name).join(', '))), icon('plus', 20))))] : []),
+        ...(tpl.length ? [h('h3', null, 'Repas types'), ...tpl.map(t => h('div', { class: 'food' }, h('button', { class: 'food-b', onClick: () => { applyTemplate(t, m, day); sh.close(); } }, thumb('tpl-' + t.id), h('span', { class: 'food-t' }, h('span', { class: 'food-n' }, t.name), h('span', { class: 'hint' }, t.items.map(i => i.name).join(', '))), icon('plus', 20))))] : []),
         ...(fav.length ? [h('h3', null, 'Favoris'), ...fav.map(f => foodRow(f, () => choose(f)))] : []),
         ...(rest.length ? [h('h3', null, 'Récents'), ...rest.map(f => foodRow(f, () => choose(f)))] : []),
         ...(!rec.length ? [h('p', { class: 'empty' }, S.ciqualState.n ? `${fmt(S.ciqualState.n)} aliments de base sont déjà là, même sans réseau. Tape un nom pour commencer.` : 'Tape un nom, ou scanne un produit.')] : []));
@@ -59,7 +62,7 @@ export function openAdd({ meal = S.mealNow(), day = S.addDay(), focus = true, pi
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const c = input.value.replace(/\s/g, ''); input.blur(); if (C.eanOk(c)) lookup(c, choose); else if (!S.search(input.value).length) online(); } });
   const sh = sheet({ title: pick ? 'Choisir un ingrédient' : 'Ajouter un aliment', full: true, body: [pick ? null : mealSeg(m, v => { m = v; }),
     h('div', { class: 'inline' }, input, iconBtn('scan', 'Scanner un code-barres', () => scanThen(choose), 'box')),
-    h('div', { class: 'chips' }, pick ? null : h('button', { class: 'chip', onClick: () => openQuick({ meal: m, day }) }, icon('bolt', 16), 'Ajout rapide'), h('button', { class: 'chip', onClick: () => openFoodForm({}, choose) }, icon('edit', 16), 'Créer un aliment')), list] });
+    h('div', { class: 'chips' }, pick ? null : h('button', { class: 'chip', onClick: () => { pop(); openQuick({ meal: m, day }); } }, icon('bolt', 16), 'Ajout rapide'), h('button', { class: 'chip', onClick: () => openFoodForm({}, choose) }, icon('edit', 16), 'Créer un aliment')), list] });
   S.loadCiqual().then(draw); draw();
   if (focus) input.focus();
   return sh;
@@ -100,7 +103,10 @@ export function openQty(food, { meal, day, entry, after, onPick } = {}) {
   let m = entry?.meal || meal, fav = !!food.fav;
   const per = entry?.per || S.pickPer(food);
   const first = entry ? entry.qty : food.lastUnit === units[u].name && food.lastQty ? food.lastQty : u ? 1 : units[1] ? (u = 1, 1) : 100;
-  const q = numIn(first, { class: 'in num big', 'aria-label': 'Quantité' });
+  // Les molettes tiennent lieu de champ ; le clavier reste accessible d'un appui.
+  const q = text(first === null ? '' : String(Math.round(first * 100) / 100).replace('.', ','), { class: 'in num big', inputmode: 'decimal', 'aria-label': 'Quantité', hidden: true });
+  const cfg = () => { const v = C.parseNum(q.value) || 0; return u ? { i: 2, d: 1, u: units[u].name } : { i: 4, d: v % 1 ? 1 : 0, u: base }; };
+  const wh = wheels(C.parseNum(q.value), cfg(), v => { q.value = String(v).replace('.', ','); show(); });
   const out = h('div', { class: 'readout' }), err = h('p', { class: 'err', role: 'alert' }), bump = h('div', { class: 'chips' });
   const grams = () => { const v = C.parseNum(q.value); return v === null ? null : v * units[u].g; };
   const show = () => {
@@ -109,7 +115,7 @@ export function openQty(food, { meal, day, entry, after, onPick } = {}) {
     out.replaceChildren(...(S.noNum() ? [h('p', { class: 'hint' }, u ? `soit ${fmt(g, 1)} ${base}` : '')] : [h('p', { class: 'rk' }, fmt(n.kcal), h('small', null, ' kcal')), h('p', { class: 'hint' }, macroLine(n) + (u ? `, soit ${fmt(g, 1)} ${base}` : '')),
       h('p', { class: 'hint' }, [['Sucres', n.sugars, 1], ['saturés', n.sat, 1], ['fibres', n.fiber, 1], ['sel', n.salt, 2]].filter(x => x[1] !== null).map(x => `${x[0]} ${fmt(x[1], x[2])} g`).join(', '))]));
   };
-  const drawBump = () => bump.replaceChildren(...(u ? [.5, 1] : [10, 50, 100]).map(x => h('button', { class: 'chip', onClick: () => { q.value = String(Math.round(((C.parseNum(q.value) || 0) + x) * 100) / 100).replace('.', ','); show(); } }, '+' + fmt(x, 1))));
+  const drawBump = () => bump.replaceChildren(...(u ? [.5, 1] : [10, 50, 100]).map(x => h('button', { class: 'chip', onClick: () => { q.value = String(Math.round(((C.parseNum(q.value) || 0) + x) * 100) / 100).replace('.', ','); wh.set(C.parseNum(q.value), cfg()); pop(); show(); } }, '+' + fmt(x, 1))), q.hidden ? h('button', { class: 'chip', onClick: () => { q.hidden = false; wh.hidden = true; drawBump(); q.focus(); q.select(); } }, icon('keys', 16), 'Clavier') : '');
   q.addEventListener('input', show);
   const save = () => {
     const v = C.parseNum(q.value);
@@ -119,7 +125,7 @@ export function openQty(food, { meal, day, entry, after, onPick } = {}) {
     if (entry) { db.put('entries', { ...entry, ...data, meal: m }); sh.close(); toast('Modifié'); return; }
     const saved = S.touchFood({ ...food, fav }, v, units[u].name);
     const e = S.addEntry({ day, meal: m, foodId: food.id, name: food.name, brand: food.brand || '', base, per, ...data });
-    buzz(15); sh.close(); after?.(saved);
+    chime(); sh.close(); after?.(saved);
     toast(brief(food.name), 'Annuler', () => { db.del('entries', e.id); });
   };
   const known = !entry && db.get('foods', food.id);
@@ -127,7 +133,7 @@ export function openQty(food, { meal, day, entry, after, onPick } = {}) {
   const ids = entry ? { ...(db.get('foods', food.id) || food), brand: entry.brand } : food;
   const aw = !entry && !S.noNum() && per.kcal !== null ? C.atwater(food.per) : null;
   const sh = sheet({ title: food.name, body: [idCard(ids),
-    onPick ? null : mealSeg(m, v => { m = v; }), h('div', { class: 'qty' }, q, units.length > 1 ? seg(units.map((x, i) => [i, x.name]), u, i => { const g = grams(); u = i; if (g) q.value = String(Math.round(g / units[i].g * 100) / 100).replace('.', ','); drawBump(); show(); }, 'Unité') : h('span', { class: 'unit' }, base)), bump, out, err,
+    onPick ? null : mealSeg(m, v => { m = v; }), wh, q, units.length > 1 ? seg(units.map((x, i) => [i, x.name]), u, i => { const g = grams(); u = i; if (g) q.value = String(Math.round(g / units[i].g * 100) / 100).replace('.', ','); wh.set(C.parseNum(q.value), cfg()); drawBump(); show(); }, 'Unité') : null, bump, out, err,
     aw?.warn && food.src !== 'recipe' ? h('p', { class: 'note' }, icon('info', 18), h('span', null, `Les calories indiquées (${fmt(food.per.kcal)}) ne collent pas aux protéines, glucides et lipides (environ ${fmt(aw.calc)}). Vérifie l'étiquette.`)) : null,
     onPick || entry ? null : h('div', { class: 'chips' }, star, known && food.src !== 'ciqual' && !food.recipeId ? h('button', { class: 'chip', onClick: () => { sh.close(); openFoodForm(known, f => openQty(f, { meal: m, day, after })); } }, icon('edit', 16), 'Corriger la fiche') : null),
     entry ? h('div', { class: 'chips' }, h('button', { class: 'chip', onClick: () => { sh.close(); removeEntry(entry); } }, icon('trash', 16), 'Supprimer')) : null],
@@ -144,27 +150,27 @@ export function editEntry(e) {
 const dayName = d => new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(C.toDate(d));
 export function openQuick({ meal = S.mealNow(), day = S.addDay(), entry } = {}) {
   let m = entry?.meal || meal; const n = entry?.n || {};
-  const name = text(entry?.name || '', { placeholder: 'Restaurant, goûter...', maxlength: 80 }), k = numIn(n.kcal), p = numIn(n.p), c = numIn(n.c), f = numIn(n.f), err = h('p', { class: 'err', role: 'alert' });
+  const name = text(entry?.name || '', { placeholder: 'Restaurant, goûter...', maxlength: 80 }), k = wheels(n.kcal, { i: 4, d: 0, u: 'kcal' }), p = numIn(n.p, { w: { i: 3, u: 'g' } }), c = numIn(n.c, { w: { i: 3, u: 'g' } }), f = numIn(n.f, { w: { i: 3, u: 'g' } }), err = h('p', { class: 'err', role: 'alert' });
   const save = () => {
-    const kcal = C.parseNum(k.value);
-    if (!S.noNum() && !(kcal >= 0 && kcal < 10000 && kcal !== null)) { err.textContent = 'Indique les calories, entre 0 et 10 000.'; k.focus(); return; }
+    const kcal = S.noNum() ? n.kcal ?? null : k.read();
+    if (!S.noNum() && !(kcal > 0)) { err.textContent = 'Fais rouler les chiffres pour indiquer les calories.'; return; }
     const d = { meal: m, name: name.value.trim() || 'Ajout rapide', n: { kcal, p: C.parseNum(p.value), c: C.parseNum(c.value), f: C.parseNum(f.value), sugars: null, sat: null, fiber: null, salt: null } };
-    if (entry) db.put('entries', { ...entry, ...d }); else { const e = S.addEntry({ day, ...d }); toast(brief(d.name), 'Annuler', () => db.del('entries', e.id)); }
+    if (entry) db.put('entries', { ...entry, ...d }); else { const e = S.addEntry({ day, ...d }); chime(); toast(brief(d.name), 'Annuler', () => db.del('entries', e.id)); }
     sh.close();
   };
-  const sh = sheet({ title: entry ? 'Modifier' : 'Ajout rapide', body: [mealSeg(m, v => { m = v; }), field('Nom', name), S.noNum() ? null : [field('Calories (kcal)', k), h('div', { class: 'grid3' }, field('Protéines (g)', p), field('Glucides (g)', c), field('Lipides (g)', f))], err,
+  const sh = sheet({ title: entry ? 'Modifier' : 'Ajout rapide', body: [mealSeg(m, v => { m = v; }), S.noNum() ? null : k, field('Nom', name), S.noNum() ? null : [ h('div', { class: 'grid3' }, field('Protéines (g)', p), field('Glucides (g)', c), field('Lipides (g)', f))], err,
     entry ? h('div', { class: 'chips' }, h('button', { class: 'chip', onClick: () => { sh.close(); removeEntry(entry); } }, icon('trash', 16), 'Supprimer')) : null], foot: btn(entry ? 'Enregistrer' : 'Ajouter', save, 'primary') });
-  (S.noNum() ? name : k).focus();
+  if (S.noNum()) name.focus();
 }
 
 /* ---------- Fiche aliment ---------- */
 export function openFoodForm(f = {}, then, intro) {
   const per = f.per || {}, name = text(f.name, { maxlength: 140 }), brand = text(f.brand, { maxlength: 60 });
   const defs = [['kcal', 'Calories (kcal)'], ['p', 'Protéines (g)'], ['c', 'Glucides (g)'], ['f', 'Lipides (g)'], ['sugars', 'dont sucres (g)'], ['sat', 'dont saturés (g)'], ['fiber', 'Fibres (g)'], ['salt', 'Sel (g)']];
-  const ins = Object.fromEntries(defs.map(([k]) => [k, numIn(per[k])]));
+  const ins = Object.fromEntries(defs.map(([k]) => [k, numIn(per[k], { w: k === 'kcal' ? { i: 3, u: 'kcal' } : k === 'salt' ? { i: 2, d: 2, u: 'g' } : { i: 3, d: 1, u: 'g' } })]));
   const code = text(f.code, { inputmode: 'numeric', maxlength: 14 });
   const base = seg([['g', 'pour 100 g'], ['ml', 'pour 100 ml']], f.base || 'g', null, 'Base des valeurs');
-  const pn = text(f.portions?.[0]?.name || '', { placeholder: '1 pot, 1 tranche...', maxlength: 30 }), pg = numIn(f.portions?.[0]?.g), err = h('p', { class: 'err', role: 'alert' });
+  const pn = text(f.portions?.[0]?.name || '', { placeholder: '1 pot, 1 tranche...', maxlength: 30 }), pg = numIn(f.portions?.[0]?.g, { w: { i: 4, u: 'g' } }), err = h('p', { class: 'err', role: 'alert' });
   let warned = false, twin = false;
   const save = () => {
     const v = Object.fromEntries(defs.map(([k]) => [k, C.parseNum(ins[k].value)]));
@@ -192,7 +198,8 @@ export function openFoodForm(f = {}, then, intro) {
 /* ---------- Recettes ---------- */
 export function openRecipe(r = { name: '', items: [] }) {
   const items = (r.items || []).map(x => ({ ...x }));
-  const name = text(r.name, { maxlength: 80, placeholder: 'Curry de lentilles' }), cooked = numIn(r.cookedG), serv = numIn(r.servings || 4);
+  const name = text(r.name, { maxlength: 80, placeholder: 'Curry de lentilles' }), cooked = numIn(r.cookedG, { w: { i: 4, u: 'g' } }), serv = numIn(r.servings || 4, { w: { i: 2, u: 'portions' } });
+  const rid = r.id || db.uuid(), photo = photoField('rec-' + rid, 'Ajouter une photo');
   const list = h('div', { class: 'list' }), out = h('p', { class: 'hint' }), err = h('p', { class: 'err', role: 'alert' });
   const draw = () => {
     list.replaceChildren(...items.map((i, k) => h('div', { class: 'food' }, h('div', { class: 'food-b' }, h('span', { class: 'food-t' }, h('span', { class: 'food-n' }, i.name), h('span', { class: 'hint' }, `${fmt(i.grams, 1)} g`))), iconBtn('trash', 'Retirer ' + i.name, () => { items.splice(k, 1); draw(); }))));
@@ -202,12 +209,13 @@ export function openRecipe(r = { name: '', items: [] }) {
   cooked.addEventListener('input', draw); serv.addEventListener('input', draw);
   const save = () => {
     if (!name.value.trim() || !items.length) { err.textContent = !name.value.trim() ? 'Donne un nom à la recette.' : 'Ajoute au moins un ingrédient.'; return; }
-    db.put('recipes', { ...r, name: name.value.trim(), items, cookedG: C.parseNum(cooked.value) || null, servings: C.parseNum(serv.value) || null });
+    photo.save('rec-' + rid);
+    db.put('recipes', { ...r, id: rid, name: name.value.trim(), items, cookedG: C.parseNum(cooked.value) || null, servings: C.parseNum(serv.value) || null });
     sh.close(); toast('Recette enregistrée');
   };
-  const sh = sheet({ title: r.id ? 'Modifier la recette' : 'Nouvelle recette', full: true, body: [field('Nom', name), h('h3', null, 'Ingrédients crus'), list, btn('Ajouter un ingrédient', () => openAdd({ pick: (f, s2) => openQty(f, { onPick: x => { items.push(x); s2.close(); draw(); } }) }), '', 'plus'),
+  const sh = sheet({ title: r.id ? 'Modifier la recette' : 'Nouvelle recette', full: true, body: [photo, field('Nom', name), h('h3', null, 'Ingrédients crus'), list, btn('Ajouter un ingrédient', () => openAdd({ pick: (f, s2) => openQty(f, { onPick: x => { items.push(x); s2.close(); draw(); } }) }), '', 'plus'),
     h('div', { class: 'grid2' }, field('Poids une fois cuit (g)', cooked, 'Pèse le plat. Vide : poids cru.'), field('Nombre de portions', serv)), out, err,
-    r.id ? btn('Supprimer la recette', async () => { if (await ask('Supprimer la recette ?', 'Les repas déjà notés ne changent pas.', 'Supprimer', true)) { db.del('recipes', r.id); sh.close(); } }, 'ghost', 'trash') : null], foot: btn('Enregistrer', save, 'primary') });
+    r.id ? btn('Supprimer la recette', async () => { if (await ask('Supprimer la recette ?', 'Les repas déjà notés ne changent pas.', 'Supprimer', true)) { db.del('recipes', r.id); savePhoto('rec-' + r.id, ''); sh.close(); } }, 'ghost', 'trash') : null], foot: btn('Enregistrer', save, 'primary') });
   draw();
 }
 
@@ -218,17 +226,18 @@ export function copyEntries(list, meal, day) {
   toast(`${made.length} ${made.length > 1 ? 'aliments copiés' : 'aliment copié'}`, 'Annuler', () => made.forEach(e => db.del('entries', e.id)));
 }
 export const applyTemplate = (t, meal, day) => copyEntries(t.items, meal, day);
-export function saveTemplate(list) {
-  const name = text('', { placeholder: 'Petit-déjeuner de semaine', maxlength: 60 });
-  const sh = sheet({ title: 'Nouveau repas type', body: [h('p', { class: 'hint' }, list.map(e => e.name).join(', ')), field('Nom', name)], foot: btn('Enregistrer', () => { if (!name.value.trim()) return name.focus(); db.put('templates', { name: name.value.trim(), items: list.map(bare) }); sh.close(); toast('Repas type enregistré'); }, 'primary') });
-  name.focus();
+// Repas type : nouveau à partir d'un repas du journal, ou déjà enregistré.
+export function saveTemplate(list) { editTemplate({ items: list.map(bare) }); }
+export function editTemplate(x) {
+  const id = x.id || db.uuid(), name = text(x.name || '', { placeholder: 'Petit-déjeuner de semaine', maxlength: 60 }), photo = photoField('tpl-' + id, 'Ajouter une photo');
+  const sh = sheet({ title: x.id ? 'Modifier le repas type' : 'Nouveau repas type', full: true, body: [photo, field('Nom', name), h('p', { class: 'hint' }, x.items.map(e => e.name).join(', '))], foot: btn('Enregistrer', () => { if (!name.value.trim()) return name.focus(); photo.save('tpl-' + id); db.put('templates', { ...x, id, name: name.value.trim() }); sh.close(); toast('Repas type enregistré'); }, 'primary') });
 }
 export function copyTo(list, meal) {
   const d = h('input', { type: 'date', class: 'in', value: C.addDays(S.ui.day, 1) });
   const sh = sheet({ title: 'Copier ce repas', body: [field('Vers le', d)], foot: btn('Copier', () => { if (!d.value) return; sh.close(); copyEntries(list, meal, d.value); }, 'primary') });
 }
 
-/* ---------- Poids et sommeil ---------- */
+/* ---------- Sommeil ---------- */
 const hm = m => `${Math.floor(m / 60)} h ${C.pad(m % 60)}`;
 export function openSleep(day = S.today()) {
   const now = db.get('sleep', day), last = now || S.sleeps().at(-1) || {};
@@ -243,21 +252,11 @@ export function openSleep(day = S.today()) {
   }, 'primary') });
   show();
 }
-export function openWeight(day = S.addDay()) {
-  const now = db.get('weights', day), last = S.weights().filter(w => w.day <= day).at(-1);
-  const kg = numIn(now?.kg ?? last?.kg, { class: 'in num big', 'aria-label': 'Poids en kg' }), d = h('input', { type: 'date', class: 'in', value: day, max: S.today() }), err = h('p', { class: 'err', role: 'alert' });
-  const sh = sheet({ title: 'Pesée', body: [h('div', { class: 'qty' }, kg, h('span', { class: 'unit' }, 'kg')), field('Jour', d), err], foot: btn('Enregistrer', () => {
-    const v = C.parseNum(kg.value);
-    if (!(v > 25 && v < 350) || !d.value) { err.textContent = 'Indique un poids entre 25 et 350 kg.'; return; }
-    const had = db.get('weights', d.value); db.put('weights', { id: d.value, kg: Math.round(v * 10) / 10 }); sh.close(); toast(had ? 'Pesée de ce jour remplacée' : 'Pesée enregistrée', had ? 'Annuler' : null, () => db.put('weights', had));
-  }, 'primary') });
-  kg.focus();
-}
 
 /* ---------- Bouton + ---------- */
 export function openPlus() {
   const go = fn => () => { sh.close(); fn(); };
-  const tile = (ic, t, fn) => h('button', { class: 'tile', onClick: go(fn) }, icon(ic, 28), h('span', null, t));
+  const tile = (ic, t, fn) => hap(h('button', { class: 'tile', onClick: () => { pop(); go(fn)(); } }, icon(ic, 28), h('span', null, t)));
   const day = S.addDay(), when = day === S.today() ? null : h('p', { class: 'hint when' }, `Pour le ${dayName(day)}`);
-  const sh = sheet({ title: 'Ajouter', body: [when, h('div', { class: 'tiles' }, tile('scan', 'Scanner', () => scanThen(f => openQty(f, { meal: S.mealNow(), day }))), tile('search', 'Chercher', () => openAdd({ day })), tile('bolt', 'Ajout rapide', () => openQuick({ day })), S.noNum() ? null : tile('weight', 'Pesée', () => openWeight(day > S.today() ? S.today() : day)), tile('moon', 'Sommeil', () => openSleep(day > S.today() ? S.today() : day)))] });
+  const sh = sheet({ title: 'Ajouter', body: [when, h('div', { class: 'tiles' }, tile('scan', 'Scanner', () => scanThen(f => openQty(f, { meal: S.mealNow(), day }))), tile('search', 'Chercher', () => openAdd({ day })), tile('bolt', 'Ajout rapide', () => openQuick({ day })), tile('moon', 'Sommeil', () => openSleep(day > S.today() ? S.today() : day)))] });
 }

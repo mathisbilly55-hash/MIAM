@@ -1,7 +1,7 @@
 // MIAM - données locales (IndexedDB). Tout est gardé en mémoire et recopié sur l'appareil à chaque changement.
-export const SYNCED = ['profile', 'targets', 'foods', 'entries', 'recipes', 'templates', 'days', 'water', 'containers', 'weights', 'fasts', 'sleep'];
+export const SYNCED = ['profile', 'targets', 'foods', 'entries', 'recipes', 'templates', 'days', 'water', 'containers', 'weights', 'fasts', 'sleep', 'photos'];
 const STORES = [...SYNCED, 'settings'];
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 const mem = Object.fromEntries(STORES.map(s => [s, new Map()]));
 let idb = null;
 const listeners = new Set();

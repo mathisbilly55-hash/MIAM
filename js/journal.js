@@ -1,6 +1,9 @@
 // MIAM - onglet Journal.
 import { h, s, icon, btn, iconBtn, sheet, toast, fmt, fmtDay, cap, buzz, row, framed } from './ui.js';
 import { cfg } from './sync.js';
+import { reached } from './gold.js';
+import { tick } from './sfx.js';
+import { thumb } from './photo.js';
 import * as db from './db.js';
 import * as C from './calc.js';
 import * as S from './state.js';
@@ -33,7 +36,7 @@ function hero(day) {
   return h('section', { class: 'hero' }, h('p', { class: 'hero-n' + (left < 0 ? ' over' : '') }, (left < 0 ? '+' : '') + fmt(Math.abs(left))), h('p', { class: 'hero-t' }, left >= 0 ? 'kcal restantes' : 'kcal au-dessus de ta cible', h('span', null, `${fmt(t.kcal)} sur ${fmt(tg.kcal)}`)), biteBar(left / tg.kcal, label), macroRow(t, tg));
 }
 function macroRow(t, tg) {
-  return h('div', { class: 'macros' }, [['p', 'Protéines'], ['c', 'Glucides'], ['f', 'Lipides']].map(([k, n]) => h('div', { class: 'macro m-' + k }, h('p', null, n), h('p', { class: 'mv' }, fmt(t[k]) + (t.missing[k] ? '*' : ''), h('small', null, tg ? ` / ${fmt(tg[k])} g` : ' g')), tg ? h('div', { class: 'bar' }, h('i', { style: { width: Math.min(100, t[k] / Math.max(1, tg[k]) * 100) + '%' } })) : null)),
+  return h('div', { class: 'macros' }, [['p', 'Protéines'], ['c', 'Glucides'], ['f', 'Lipides']].map(([k, n]) => h('div', { class: 'macro m-' + k + (reached(t, tg, k) ? ' gold' : '') }, h('p', null, n), h('p', { class: 'mv' }, h('span', null, fmt(t[k])), t.missing[k] ? '*' : null, h('small', null, tg ? ` / ${fmt(tg[k])} g` : ' g')), tg ? h('div', { class: 'bar' }, h('i', { style: { width: Math.min(100, t[k] / Math.max(1, tg[k]) * 100) + '%' } })) : null)),
     Object.keys(t.missing).some(k => 'pcf'.includes(k)) ? h('p', { class: 'hint wide' }, '* Total incomplet : certains aliments n\'ont pas cette valeur.') : null);
 }
 
@@ -64,7 +67,7 @@ function openFast(f) {
 function entryRow(e) {
   const n = S.nutr(e);
   const q = e.n ? 'Ajout rapide' : `${fmt(e.qty, 2)} ${e.unit}${e.unit !== 'g' && e.unit !== 'ml' ? `, ${fmt(e.grams)} ${e.base || 'g'}` : ''}${e.brand && e.brand !== 'Recette' ? `, ${e.brand}` : ''}`;
-  const b = h('button', { class: 'entry-b' }, h('span', { class: 'food-t' }, h('span', { class: 'food-n' }, e.name), h('span', { class: 'hint' }, q)), S.noNum() ? null : h('span', { class: 'food-k' }, fmt(n.kcal)));
+  const b = h('button', { class: 'entry-b' }, e.foodId?.startsWith('rec:') ? thumb('rec-' + e.foodId.slice(4)) : null, h('span', { class: 'food-t' }, h('span', { class: 'food-n' }, e.name), h('span', { class: 'hint' }, q)), S.noNum() ? null : h('span', { class: 'food-k' }, fmt(n.kcal)));
   const el = h('div', { class: 'entry' }, h('span', { class: 'entry-x', 'aria-hidden': 'true' }, icon('trash', 20)), b);
   let x0 = null, y0, dx = 0, moved = false, hold = 0;
   const reset = () => { clearTimeout(hold); x0 = null; b.style.transform = ''; b.classList.remove('drag'); };
@@ -109,20 +112,42 @@ function banner(day) {
 }
 const note = (t, label, fn, skip) => h('div', { class: 'note bar-note' }, icon('info', 18), h('span', null, t), label ? h('button', { class: 'link', onClick: fn }, label) : null, skip ? iconBtn('close', 'Masquer', skip, 'sm') : null);
 
-/* ---------- Semaine flottante ---------- */
-function week(day) {
-  const t = S.today(), mon = C.addDays(day, -((C.toDate(day).getDay() + 6) % 7));
-  return h('div', { class: 'week', role: 'group', 'aria-label': 'Jours de la semaine' }, ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((l, i) => {
-    const d = C.addDays(mon, i), ok = S.kept(d);
-    return h('button', { class: 'wd' + (ok ? ' ok' : '') + (d === t ? ' now' : '') + (d === day ? ' sel' : '') + (d > t ? ' fut' : ''), 'aria-current': d === day ? 'date' : null, 'aria-label': cap(fmtDay(C.toDate(d), { weekday: 'long', day: 'numeric', month: 'long' })) + (ok ? S.noNum() ? ', repas notés' : ', calories respectées' : ''), onClick: () => { S.ui.day = d; document.dispatchEvent(new Event('miam')); } }, h('span', { class: 'wl' }, l), h('span', { class: 'wn' }, C.toDate(d).getDate()));
-  }));
+/* ---------- Frise des jours : elle roule sous le doigt, un cran par jour ---------- */
+const LET = ['D', 'L', 'M', 'M', 'J', 'V', 'S'], say = () => document.dispatchEvent(new Event('miam'));
+let roll, days = [], idx = -1, built = '', rest = 0, title, sub, pick;
+const w7 = () => roll.clientWidth / 7;
+function mark(i) {
+  roll.children[idx]?.classList.remove('sel'); idx = i; roll.children[i]?.classList.add('sel');
+  const d = days[i]; title.textContent = dayLabel(d); sub.textContent = Math.abs(C.diffDays(S.today(), d)) < 2 ? cap(fmtDay(C.toDate(d), { weekday: 'long', day: 'numeric', month: 'long' })) : ''; sub.hidden = !sub.textContent; pick.value = d;
+}
+const jump = i => { mark(i); roll.scrollLeft = i * w7(); };
+export function strip() {
+  title = h('span'); sub = h('small');
+  pick = h('input', { type: 'date', class: 'date-in', 'aria-label': 'Choisir un jour', onChange: e => { if (e.target.value) { S.ui.day = e.target.value; say(); } } });
+  roll = h('div', { class: 'roll', role: 'group', 'aria-label': 'Jours' });
+  roll.addEventListener('scroll', () => {
+    if (!roll.clientWidth) return;
+    const i = Math.max(0, Math.min(days.length - 1, Math.round(roll.scrollLeft / w7())));
+    if (i !== idx) { mark(i); tick(); }
+    clearTimeout(rest); rest = setTimeout(() => { rest = 0; if (days[idx] && days[idx] !== S.ui.day) { S.ui.day = days[idx]; say(); } }, 150);
+  }, { passive: true });
+  new ResizeObserver(() => { if (roll.clientWidth && idx >= 0) jump(idx); }).observe(roll);
+  return h('div', { class: 'strip noswipe' }, h('div', { class: 'week' }, h('div', { class: 'rollw' }, roll)), h('div', { class: 'day' }, title, sub, pick));
+}
+export function syncStrip() {
+  const t = S.today(), day = S.ui.day;
+  if (built !== t || day < days[0] || day > days.at(-1)) {
+    const from = C.addDays(day < t ? day : t, -90), to = C.addDays(day > t ? day : t, 7);
+    days = Array.from({ length: C.diffDays(from, to) + 1 }, (_, i) => C.addDays(from, i)); built = t; idx = -1; clearTimeout(rest); rest = 0;
+    roll.replaceChildren(...days.map((d, i) => h('button', { class: 'wd', onClick: () => roll.scrollTo({ left: i * w7(), behavior: 'smooth' }) }, h('span', { class: 'wl' }, LET[C.toDate(d).getDay()]), h('span', { class: 'wn' }, C.toDate(d).getDate()))));
+  }
+  days.forEach((d, i) => { const el = roll.children[i], ok = S.kept(d), c = 'wd' + (ok ? ' ok' : '') + (d === t ? ' now' : '') + (d > t ? ' fut' : '') + (i === idx ? ' sel' : ''); if (el.className !== c || !el.hasAttribute('aria-label')) { el.className = c; el.setAttribute('aria-label', cap(fmtDay(C.toDate(d), { weekday: 'long', day: 'numeric', month: 'long' })) + (ok ? S.noNum() ? ', repas notés' : ', calories respectées' : '')); } });
+  const want = days.indexOf(day);
+  if (!rest && want !== idx) jump(want); else if (idx >= 0) mark(idx);
 }
 export function view() {
   const day = S.ui.day, closed = S.isClosed(day), has = S.entriesOf(day).length > 0, future = day > S.today();
-  const shift = n => { S.ui.day = C.addDays(day, n); document.dispatchEvent(new Event('miam')); };
-  const pick = h('input', { type: 'date', class: 'date-in', value: day, 'aria-label': 'Choisir un jour', onChange: e => { if (e.target.value) { S.ui.day = e.target.value; document.dispatchEvent(new Event('miam')); } } });
-  return [week(day), h('div', { class: 'daynav' }, iconBtn('left', 'Jour précédent', () => shift(-1)), h('div', { class: 'day' }, h('span', null, dayLabel(day)), Math.abs(C.diffDays(S.today(), day)) < 2 ? h('small', null, cap(fmtDay(C.toDate(day), { weekday: 'long', day: 'numeric', month: 'long' }))) : null, pick), iconBtn('right', 'Jour suivant', () => shift(1))),
-    banner(day), hero(day), day === S.today() ? fastCard() : null, S.MEALS.map(m => mealCard(m, day)),
+  return [banner(day), hero(day), day === S.today() ? fastCard() : null, S.MEALS.map(m => mealCard(m, day)),
     future ? null : h('div', { class: 'close-day' }, closed ? [h('p', null, icon('check', 20), 'Journée clôturée'), btn('Rouvrir', () => db.put('days', { ...db.get('days', day), id: day, closed: false }), 'ghost')]
       : [btn('Clôturer la journée', () => { db.put('days', { ...db.get('days', day), id: day, closed: true }); buzz(30); toast('Journée clôturée'); }, '', 'check'), h('p', { class: 'hint' }, has ? 'Quand tout est noté, clôture pour la compter dans tes statistiques.' : 'Rien de noté ce jour-là.')])];
 }
