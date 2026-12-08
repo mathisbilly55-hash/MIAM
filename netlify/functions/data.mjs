@@ -3,9 +3,9 @@ import { getStore } from '@netlify/blobs';
 import { admin } from '@netlify/identity';
 
 export const config = { path: '/api/data' };
-const FILE = /^(profile|foods)\.json$|^logs\/\d{4}-\d\d\.json$/;
+const FILE = /^(profile|foods)\.json$|^logs\/\d{4}-\d\d\.json$|^photos\/[\w-]{1,64}\.json$/;
 const MAX = 3_000_000; // par fichier, en caractères
-const MAX_FILES = 260; // environ vingt ans de journal
+const MAX_FILES = 600; // vingt ans de journal et plus de trois cents photos
 const OLD = 'https://mathisbilly55-hash.github.io'; // ancienne adresse de MIAM
 const store = () => getStore({ name: 'journaux', consistency: 'strong' });
 
