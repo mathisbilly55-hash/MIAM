@@ -1,0 +1,147 @@
+// MIAM - briques d'interface. Aucun texte externe n'est jamais interprété comme du HTML.
+// Vrai dans l'aperçu Claude, où caméra, téléchargements et accès en ligne sont bloqués.
+export const framed = (() => { try { return window.top !== window; } catch { return true; } })();
+const SVG = 'http://www.w3.org/2000/svg';
+function fill(el, kids) {
+  for (const k of kids.flat(Infinity)) if (k !== null && k !== undefined && k !== false) el.append(k.nodeType ? k : document.createTextNode(k));
+  return el;
+}
+export function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (k === 'style') for (const [a, b] of Object.entries(v)) el.style.setProperty(a, b);
+    else if (['value', 'checked', 'disabled', 'selected', 'hidden', 'playsInline', 'muted', 'srcObject'].includes(k)) el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  if (tag === 'button' && !props?.type) el.type = 'button';
+  return fill(el, kids);
+}
+export function s(tag, attrs, ...kids) {
+  const el = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs || {})) if (v !== null && v !== undefined) k.startsWith('on') ? el.addEventListener(k.slice(2).toLowerCase(), v) : el.setAttribute(k, v);
+  return fill(el, kids);
+}
+const ICONS = {
+  journal: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', stats: 'M5 20V12M12 20V5M19 20v-6', foods: 'M12 7c-3-2.4-7-.8-7 4.2C5 16 8.500 20 10.500 20c.7 0 .9-.4 1.500-.4s.8.4 1.500.4C15.500 20 19 16 19 11.200 19 6.200 15 4.600 12 7zM12 7c0-2 1-3.500 3-4',
+  profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500c.8-4 3.700-6 7.500-6s6.700 2 7.500 6', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7',
+  scan: 'M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3M8 9v6M11 9v6M13.500 9v6M16 9v6', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4.500 4.500', moon: 'M20 14.5A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z', sun: 'M12 16.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M5 19l1.400-1.400M17.600 6.400L19 5', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', water: 'M12 3.500c3.500 4.200 6 7.300 6 10.500a6 6 0 0 1-12 0c0-3.200 2.500-6.300 6-10.500z',
+  weight: 'M4 8h16l-1.500 12h-13zM8.500 8a3.500 3.500 0 0 1 7 0M12 8l1.500-2', star: 'M12 3.800l2.500 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z', trash: 'M5 7h14M9 7V4.500h6V7M7 7l1 13h8l1-13', check: 'M5 12.500l4.500 4.500L19 7.500', dots: 'M6 12h.01M12 12h.01M18 12h.01',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2', torch: 'M8 3h8v4l-2 3v11h-4V10L8 7zM8 7h8', edit: 'M4 20l1-4L16 5l3 3L8 19z', share: 'M12 15V4M8 7.500L12 3.500l4 4M6 12H5v8h14v-8h-1', save: 'M12 4v11M8 11.500l4 4 4-4M5 20h14', sync: 'M20 7v5h-5M4 17v-5h5M19 12a7.500 7.500 0 0 0-13-4.500M5 12a7.500 7.500 0 0 0 13 4.500', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3', heart: 'M12 20S4 15 4 9.300A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.300C20 15 12 20 12 20z', bell: 'M6 17V11a6 6 0 0 1 12 0v6l1.500 1.500h-15zM10 21h4', target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.500M12 7.500h.01', eye: 'M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',
+};
+export const icon = (name, size = 22) => s('svg', { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': name === 'dots' ? 3 : 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
+export const fmt = (n, dec = 0) => n === null || n === undefined || Number.isNaN(n) ? '-' : new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: dec }).format(n);
+export const fmtDay = (d, o) => new Intl.DateTimeFormat('fr-FR', o).format(d);
+export const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
+export const btn = (label, onClick, cls = '', ic) => h('button', { class: 'btn ' + cls, onClick }, ic ? icon(ic, 20) : null, label);
+export const iconBtn = (ic, label, onClick, cls = '') => h('button', { class: 'ib ' + cls, 'aria-label': label, title: label, onClick }, icon(ic));
+export const buzz = ms => { try { navigator.vibrate?.(ms); } catch { /* absent sur iPhone */ } };
+
+/* ---------- Champs ---------- */
+let uid = 0;
+export function field(label, input, hint) {
+  const id = 'f' + (++uid);
+  input.id = input.id || id;
+  return h('div', { class: 'field' }, h('label', { for: input.id }, label), input, hint ? h('p', { class: 'hint' }, hint) : null);
+}
+export const text = (value, p = {}) => h('input', { type: 'text', class: 'in', value: value ?? '', autocomplete: 'off', ...p });
+export const numIn = (value, p = {}) => h('input', { type: 'text', inputmode: 'decimal', class: 'in num', autocomplete: 'off', value: value === null || value === undefined ? '' : String(Math.round(value * 100) / 100).replace('.', ','), onFocus: e => setTimeout(() => e.target.select?.(), 0), ...p });
+export function seg(options, value, onPick, label) { // options [[valeur, libellé]]
+  const el = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label });
+  const draw = () => el.replaceChildren(...options.map(([v, t]) => h('button', { role: 'radio', 'aria-checked': String(v === el.value), class: v === el.value ? 'on' : '', onClick: () => { el.value = v; draw(); onPick?.(v); } }, t)));
+  el.value = value; draw();
+  return el;
+}
+export function toggle(label, value, onFlip, hint, disabled) {
+  const b = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(!!value), disabled, onClick: () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', String(v)); onFlip(v); } },
+    h('span', { class: 'switch-t' }, h('span', null, label), hint ? h('span', { class: 'hint' }, hint) : null), h('span', { class: 'knob', 'aria-hidden': 'true' }));
+  return b;
+}
+export const row = (ic, title, sub, onClick, end) => h('button', { class: 'row', onClick }, ic ? h('span', { class: 'row-i' }, icon(ic)) : null, h('span', { class: 'row-t' }, h('span', null, title), sub ? h('span', { class: 'hint' }, sub) : null), end ?? h('span', { class: 'chev' }, icon('right', 18)));
+
+/* ---------- Fenêtres ---------- */
+// Le clavier de l'iPhone réduit la zone visible : les fenêtres s'y adaptent.
+if (window.visualViewport) {
+  const fit = () => { const v = visualViewport, st = document.documentElement.style; st.setProperty('--vh', v.height + 'px'); st.setProperty('--vt', v.offsetTop + 'px'); };
+  visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); fit();
+}
+const stack = [];
+let guard = false, pending = false, timer = 0;
+function settle() {
+  if (pending) return;
+  try {
+    if (stack.length && !guard) { history.pushState({ miam: 1 }, ''); guard = true; }
+    else if (!stack.length && guard) { pending = true; history.back(); setTimeout(() => { if (pending) { pending = false; guard = false; } }, 600); }
+  } catch { guard = false; pending = false; }
+}
+const later = () => { clearTimeout(timer); timer = setTimeout(settle, 30); };
+addEventListener('popstate', () => { guard = false; if (pending) pending = false; else if (!stack.at(-1)?.locked) stack.at(-1)?.close(); later(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !stack.at(-1)?.locked) stack.at(-1)?.close(); });
+export const anySheet = () => stack.length > 0;
+export function closeAll() { while (stack.length) stack.at(-1).close(); }
+export function sheet({ title, body, foot, full, onClose, locked }) {
+  const prev = document.activeElement;
+  const head = h('div', { class: 'sh-head' }, h('span', { class: 'grip', 'aria-hidden': 'true' }), h('h2', { tabindex: '-1' }, title));
+  const bodyEl = h('div', { class: 'sh-body' }, body);
+  const footEl = h('div', { class: 'sh-foot' }, foot);
+  if (!foot) footEl.hidden = true;
+  const panel = h('div', { class: 'sheet' + (full ? ' full' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, head, bodyEl, footEl);
+  const wrap = h('div', { class: 'wrap' }, h('div', { class: 'scrim' }), panel);
+  const me = {
+    locked, el: panel, body: bodyEl, foot: footEl, head,
+    close() {
+      const i = stack.indexOf(me); if (i < 0) return;
+      stack.splice(i, 1); wrap.classList.add('out'); wrap.inert = true;
+      setTimeout(() => wrap.remove(), 220);
+      (stack.at(-1)?.wrap || document.getElementById('app')).inert = false;
+      if (prev?.isConnected) prev.focus({ preventScroll: true });
+      onClose?.(); later();
+    },
+    setBody(...k) { bodyEl.replaceChildren(); fill(bodyEl, k); },
+    setFoot(...k) { footEl.replaceChildren(); fill(footEl, k); footEl.hidden = !k.length; },
+    wrap,
+  };
+  if (!locked) {
+    head.append(iconBtn('close', 'Fermer', () => me.close(), 'x'));
+    wrap.firstChild.addEventListener('click', () => me.close());
+    let y0 = null, dy = 0;
+    head.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; y0 = e.clientY; dy = 0; head.setPointerCapture(e.pointerId); panel.style.transition = 'none'; });
+    head.addEventListener('pointermove', e => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); panel.style.transform = `translateY(${dy}px)`; });
+    const up = () => { if (y0 === null) return; y0 = null; panel.style.transition = ''; panel.style.transform = ''; if (dy > 90) me.close(); };
+    head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
+  }
+  // Le clavier se cache quand on fait défiler une liste.
+  bodyEl.addEventListener('touchmove', () => { const a = document.activeElement; if (a?.tagName === 'INPUT' && bodyEl.contains(a) && a.type === 'search') a.blur(); }, { passive: true });
+  (stack.at(-1)?.wrap || document.getElementById('app')).inert = true;
+  document.body.append(wrap); stack.push(me); later();
+  head.querySelector('h2').focus({ preventScroll: true });
+  return me;
+}
+export function ask(title, message, okLabel, danger) {
+  return new Promise(done => {
+    let v = false;
+    const sh = sheet({ title, body: h('p', { class: 'lead' }, message), foot: [btn(okLabel, () => { v = true; sh.close(); }, danger ? 'danger' : 'primary'), btn('Annuler', () => sh.close(), 'ghost')], onClose: () => done(v) });
+  });
+}
+let toastTimer;
+export function toast(msg, label, fn) {
+  const box = document.getElementById('toast');
+  clearTimeout(toastTimer);
+  box.replaceChildren(h('div', { class: 'toast' }, h('span', null, msg), label ? h('button', { onClick: () => { box.replaceChildren(); fn(); } }, label) : null));
+  toastTimer = setTimeout(() => box.replaceChildren(), 6000);
+}
+/* ---------- Fichiers : partage iPhone, sinon téléchargement ---------- */
+export async function giveFile(name, content, type) {
+  if (framed) { toast('Indisponible dans l\'aperçu. Marche une fois MIAM sur GitHub.'); return false; }
+  const f = new File([content], name, { type });
+  try {
+    if (/iP(hone|ad|od)|Android/.test(navigator.userAgent) && navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f] }); return true; }
+  } catch (e) { if (e.name === 'AbortError') return false; }
+  const url = URL.createObjectURL(f), a = h('a', { href: url, download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
+}
+export function pickFile(accept) {
+  return new Promise(done => { const i = h('input', { type: 'file', accept }); i.addEventListener('change', () => done(i.files[0] || null)); i.click(); });
+}
