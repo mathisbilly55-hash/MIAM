@@ -122,7 +122,6 @@ svg{flex:none;display:block}
 .meal-m{margin:-2px 0 6px}
 .entry{position:relative;overflow:hidden;border-top:.5px solid var(--line);margin:0 -18px}
 .entry-x{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;padding-right:24px;background:var(--del);visibility:hidden}
-.entry:has(.drag) .entry-x{visibility:visible}
 .entry-b{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 18px;background:var(--card);touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:transform .18s}
 .entry-b.drag{transition:none}
 .entry-b:focus-visible{outline-offset:-3px}
@@ -362,3 +361,9 @@ select.in{background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%)
 @keyframes burst{0%{opacity:1;transform:scale(.3)}100%{opacity:0;transform:translate(var(--x),var(--y)) scale(var(--s))}}
 @keyframes spin{to{transform:rotate(1turn)}}@keyframes float{50%{transform:translateY(-9px)}}@keyframes blink{50%{opacity:.4}}
 @media (prefers-reduced-motion:reduce){.rv-rays,.rv-sil,.rv-s{animation:none}.go .rv-sil{animation:none}}
+.sw{position:relative;overflow:hidden;transition:height .19s ease,opacity .19s}
+.sw-x{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;padding-right:26px;background:var(--del);color:var(--ink);visibility:hidden}
+.sw.drag .sw-x{visibility:visible}.sw-x svg{transition:transform .18s cubic-bezier(.2,1.6,.4,1)}.sw.arm .sw-x svg{transform:scale(1.35)}
+.sw>:not(.sw-x){position:relative;background:var(--card);touch-action:pan-y;will-change:transform;-webkit-user-select:none;user-select:none}
+.sw.gone{height:0!important;opacity:0}
+.nights>.hint{margin-bottom:8px}.sw-row{margin:0 -20px}.sw-row>.food{padding:0 8px 0 20px}
