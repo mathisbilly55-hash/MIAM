@@ -78,6 +78,33 @@ export function slider(options, value, onPick, label) {
   paint(cur);
   return el;
 }
+// Glisser vers la gauche pour supprimer : la ligne suit le doigt ; au-delà d'un tiers, ou d'un coup rapide, elle part et se replie.
+export function swipeOut(row, b, onDel, hold) {
+  row.classList.add('sw'); row.prepend(h('span', { class: 'sw-x', 'aria-hidden': 'true' }, icon('trash', 22)));
+  let x0 = null, y0 = 0, dx = 0, moved = false, lx = 0, lt = 0, v = 0, timer = 0;
+  const reset = anim => { clearTimeout(timer); x0 = null; b.style.transition = anim ? 'transform .32s cubic-bezier(.2,1.25,.4,1)' : ''; b.style.transform = ''; row.classList.remove('drag', 'arm'); };
+  b.addEventListener('pointerdown', ev => { if (ev.button > 0) return; x0 = lx = ev.clientX; y0 = ev.clientY; lt = ev.timeStamp; dx = v = 0; moved = false; if (hold) timer = setTimeout(() => { if (x0 !== null && !moved) { moved = true; reset(); buzz(20); hold(); } }, 550); });
+  b.addEventListener('pointermove', ev => {
+    if (x0 === null) return;
+    const ddx = ev.clientX - x0, ddy = ev.clientY - y0;
+    if (!moved) { if (Math.abs(ddy) > 10 && Math.abs(ddy) > Math.abs(ddx)) return reset(); if (ddx > -8 || Math.abs(ddx) < Math.abs(ddy)) return; moved = true; clearTimeout(timer); b.style.transition = 'none'; row.classList.add('drag'); try { b.setPointerCapture(ev.pointerId); } catch { /* sans gravité */ } }
+    v = (ev.clientX - lx) / Math.max(1, ev.timeStamp - lt); lx = ev.clientX; lt = ev.timeStamp;
+    dx = ddx > 0 ? ddx / 5 : ddx; b.style.transform = `translate3d(${dx}px,0,0)`;
+    const arm = dx < -row.offsetWidth * .33; if (arm !== row.classList.contains('arm')) { row.classList.toggle('arm', arm); tick(); }
+  });
+  b.addEventListener('pointerup', () => {
+    if (x0 === null) return;
+    const W = row.offsetWidth;
+    if (!moved || !(dx < -W * .33 || (v < -.5 && dx < -40))) return reset(moved);
+    x0 = null; b.style.transition = 'transform .2s ease-in'; b.style.transform = `translate3d(${-W - 20}px,0,0)`;
+    setTimeout(() => { row.style.height = row.offsetHeight + 'px'; void row.offsetHeight; row.classList.add('gone'); setTimeout(onDel, 190); }, 190);
+  });
+  b.addEventListener('pointercancel', () => reset(true));
+  // Un glissement ne doit pas ouvrir la fiche.
+  b.addEventListener('click', ev => { if (moved) { ev.preventDefault(); ev.stopImmediatePropagation(); moved = false; } }, true);
+  b.addEventListener('contextmenu', ev => ev.preventDefault());
+  return row;
+}
 export function toggle(label, value, onFlip, hint, disabled) {
   const b = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(!!value), disabled, onClick: () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', String(v)); onFlip(v); } },
     h('span', { class: 'switch-t' }, h('span', null, label), hint ? h('span', { class: 'hint' }, hint) : null), h('span', { class: 'knob', 'aria-hidden': 'true' }));

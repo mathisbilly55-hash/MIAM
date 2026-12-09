@@ -1,5 +1,5 @@
 // MIAM - onglet Journal.
-import { h, s, icon, btn, iconBtn, sheet, toast, fmt, fmtDay, cap, buzz, row, framed } from './ui.js';
+import { h, s, icon, btn, iconBtn, sheet, toast, fmt, fmtDay, cap, buzz, row, framed , swipeOut } from './ui.js';
 import { cfg } from './sync.js';
 import { reached } from './gold.js';
 import { tick } from './sfx.js';
@@ -68,21 +68,8 @@ function entryRow(e) {
   const n = S.nutr(e);
   const q = e.n ? 'Ajout rapide' : `${fmt(e.qty, 2)} ${e.unit}${e.unit !== 'g' && e.unit !== 'ml' ? `, ${fmt(e.grams)} ${e.base || 'g'}` : ''}${e.brand && e.brand !== 'Recette' ? `, ${e.brand}` : ''}`;
   const b = h('button', { class: 'entry-b' }, e.foodId?.startsWith('rec:') ? thumb('rec-' + e.foodId.slice(4)) : null, h('span', { class: 'food-t' }, h('span', { class: 'food-n' }, e.name), h('span', { class: 'hint' }, q)), S.noNum() ? null : h('span', { class: 'food-k' }, fmt(n.kcal)));
-  const el = h('div', { class: 'entry' }, h('span', { class: 'entry-x', 'aria-hidden': 'true' }, icon('trash', 20)), b);
-  let x0 = null, y0, dx = 0, moved = false, hold = 0;
-  const reset = () => { clearTimeout(hold); x0 = null; b.style.transform = ''; b.classList.remove('drag'); };
-  b.addEventListener('pointerdown', ev => { x0 = ev.clientX; y0 = ev.clientY; dx = 0; moved = false; hold = setTimeout(() => { if (x0 !== null && !moved) { moved = true; reset(); buzz(20); moveEntry(e); } }, 550); });
-  b.addEventListener('pointermove', ev => {
-    if (x0 === null) return;
-    const ddx = ev.clientX - x0;
-    if (!moved && Math.abs(ev.clientY - y0) > 10) return reset();
-    if (!moved && Math.abs(ddx) > 10) { moved = true; clearTimeout(hold); b.classList.add('drag'); try { b.setPointerCapture(ev.pointerId); } catch { /* sans gravité */ } }
-    if (moved) { dx = Math.min(0, ddx); b.style.transform = `translateX(${dx}px)`; }
-  });
-  b.addEventListener('pointerup', () => { const del = dx < -90; reset(); if (del) A.removeEntry(e); });
-  b.addEventListener('pointercancel', reset);
-  b.addEventListener('contextmenu', ev => ev.preventDefault());
-  b.addEventListener('click', ev => { if (moved) { ev.preventDefault(); moved = false; return; } A.editEntry(e); });
+  const el = swipeOut(h('div', { class: 'entry' }, b), b, () => A.removeEntry(e), () => moveEntry(e));
+  b.addEventListener('click', () => A.editEntry(e));
   return el;
 }
 function moveEntry(e) {

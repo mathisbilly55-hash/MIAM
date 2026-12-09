@@ -1,5 +1,5 @@
 // MIAM - onglet Stats.
-import { h, s, icon, btn, iconBtn, sheet, fmt, fmtDay, cap, toast, ask, slider } from './ui.js';
+import { h, s, icon, btn, iconBtn, sheet, fmt, fmtDay, cap, toast, ask, slider , swipeOut } from './ui.js';
 import * as db from './db.js';
 import * as C from './calc.js';
 import * as S from './state.js';
@@ -105,7 +105,11 @@ const hm = m => `${Math.floor(m / 60)} h ${C.pad(Math.round(m) % 60)}`;
 function sleepCard() {
   const all = S.sleeps(), t = S.today(), v = { value: true, goal: true, trend: false, smooth: true, ...(db.settings().sleepView || {}), by: S.ui.period === 'year' ? 'month' : 'day' };
   const set = patch => db.saveSettings({ sleepView: { ...v, ...patch } });
-  const list = () => { const box = h('div'); const draw = () => box.replaceChildren(...S.sleeps().reverse().map(w => h('div', { class: 'food' }, h('button', { class: 'food-b', onClick: () => { sh.close(); A.openSleep(w.day); } }, h('span', { class: 'food-t' }, cap(fmtDay(C.toDate(w.day), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }))), hm(w.min)), iconBtn('trash', 'Supprimer', () => { db.del('sleep', w.id); draw(); toast('Nuit supprimée', 'Annuler', () => { db.put('sleep', w); draw(); }); })))); draw(); const sh = sheet({ title: 'Toutes les nuits', full: true, body: box }); };
+  const list = () => {
+    const box = h('div', { class: 'nights' }), del = w => { db.del('sleep', w.id); draw(); toast('Nuit supprimée', 'Annuler', () => { db.put('sleep', w); draw(); }); };
+    const draw = () => box.replaceChildren(h('p', { class: 'hint' }, 'Glisse une nuit vers la gauche pour la supprimer.'), ...S.sleeps().reverse().map(w => { const row = h('div', { class: 'food' }, h('button', { class: 'food-b', onClick: () => { sh.close(); A.openSleep(w.day); } }, h('span', { class: 'food-t' }, cap(fmtDay(C.toDate(w.day), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }))), hm(w.min)), iconBtn('trash', 'Supprimer', () => del(w))); return swipeOut(h('div', { class: 'sw-row' }, row), row, () => del(w)); }));
+    draw(); const sh = sheet({ title: 'Toutes les nuits', full: true, body: box });
+  };
   const head = h('header', { class: 'cal-h' }, h('h2', null, `Sommeil sur ${SPAN[S.ui.period][1]}`), btn('Nuit', () => A.openSleep(t), 'small', 'plus'));
   const more = all.length ? h('button', { class: 'link', onClick: list }, 'Voir toutes les nuits') : null;
   const from = since(), kept = all.filter(x => x.day >= from && x.day <= t), pts = v.by === 'day' ? kept.map(x => ({ day: x.day, min: x.min, n: 1 })) : C.sleepGroups(kept, 'month', t);

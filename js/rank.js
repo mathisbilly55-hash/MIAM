@@ -79,7 +79,8 @@ const grad = (id, stops, x2 = 1, y2 = 1) => s('linearGradient', { id, x1: 0, y1:
 const METAL = { fer: ['#c3c8cf', '#737982', '#454a52', '#2f3338'], bronze: ['#f6c39a', '#c47a4a', '#8a4a26', '#5e3016'], argent: ['#ffffff', '#c9d0d8', '#8f98a3', '#646d78'], or: ['#fff3b0', '#f2b705', '#b37a00', '#7d5400'], platine: ['#ffffff', '#e3edf6', '#a9bccc', '#7f95a8'] };
 const GEMS = { emeraude: [['#9cf0bf', '#5fd892', '#2aa65c', '#147a3c', '#1f9150', '#7ce5a7'], ['#8ff0b8', '#2bb062'], '#0f6a33'], ruby: [['#f28797', '#d0405a', '#a01c34', '#6c0b1b', '#8a1428', '#e2667b'], ['#ef6f85', '#9c1630'], '#55091a'] };
 // Contour de chaque badge : sert pour le reflet et pour la version verrouillée.
-const OUTLINE = k => METAL[k] || k === 'ruby' ? s('polygon', { points: P(hex(44)) }) : k === 'emeraude' ? s('polygon', { points: P(hex(45, .74)) }) : s('polygon', { points: '6,40 29,15 71,15 94,40 50,93' });
+const DROP = 'M50 5C61 20 84 41 84 63a34 32 0 0 1-68 0C16 41 39 20 50 5z';
+const OUTLINE = k => METAL[k] ? s('polygon', { points: P(hex(44)) }) : k === 'ruby' ? s('path', { d: DROP }) : k === 'emeraude' ? s('polygon', { points: P(hex(45, .74)) }) : s('polygon', { points: '6,40 29,15 71,15 94,40 50,93' });
 function art(k, id) {
   if (METAL[k]) {
     const [l, m, d, rim] = METAL[k], o = hex(40), n = hex(28);
@@ -91,6 +92,18 @@ function art(k, id) {
       s('path', { d: 'M33 40L55 27 62 31 38 52z', fill: '#fff', opacity: .28 }),
       k === 'fer' ? s('path', { d: 'M20 62l5 3M78 35l-4 4M60 80l3-4', stroke: rim, 'stroke-width': 1.6, 'stroke-linecap': 'round', opacity: .7 }) : null,
       k === 'or' ? s('path', { d: 'M65 30q1.500 7 8 8-6.500 1-8 8-1.500-7-8-8 6.500-1 8-8z', fill: '#fff' }) : null];
+  }
+  if (k === 'ruby') {
+    // Taille poire : facettes entre le contour et la table, en goutte d'eau
+    const O = [[50, 5], [70, 30], [84, 63], [74, 86], [50, 95], [26, 86], [16, 63], [30, 30]], I = [[50, 31], [60, 45], [68, 63], [63, 75], [50, 80], [37, 75], [32, 63], [40, 45]];
+    const sh = ['#f5a0ad', '#d0405a', '#a01c34', '#7a0e20', '#6c0b1b', '#8a1428', '#c4314c', '#e66d81'];
+    return [s('defs', null, grad(id + 'a', ['#ff8fa0', '#d32b49', '#8e1229']), s('clipPath', { id: id + 'r' }, s('path', { d: DROP }))),
+      s('path', { d: DROP, fill: '#8a1428' }),
+      s('g', { 'clip-path': `url(#${id}r)` }, O.map((p, i) => s('polygon', { points: P([p, O[(i + 1) % 8], I[(i + 1) % 8], I[i]]), fill: sh[i] }))),
+      s('path', { d: 'M50 31C56 40 68 50 68 63a18 17 0 0 1-36 0c0-13 12-23 18-32z', fill: `url(#${id}a)` }),
+      s('path', { d: 'M50 31C56 40 68 50 68 63a18 17 0 0 1-36 0c0-13 12-23 18-32z', fill: 'none', stroke: '#fff', 'stroke-opacity': .35, 'stroke-width': 1.2 }),
+      s('path', { d: DROP, fill: 'none', stroke: '#55091a', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }),
+      s('path', { d: 'M41 43l-6 11', stroke: '#fff', 'stroke-width': 3.2, 'stroke-linecap': 'round', opacity: .75 }), s('circle', { cx: 60, cy: 70, r: 2.2, fill: '#fff', opacity: .55 })];
   }
   if (GEMS[k]) {
     const em = k === 'emeraude', [sh, tb, edge] = GEMS[k], o = hex(45, em ? .74 : 1), n = hex(em ? 28 : 26, em ? .62 : 1);
@@ -138,7 +151,7 @@ export function openRank() {
       h('p', { class: 'rk-pts' }, fmt(st.pts), h('small', null, next ? ` / ${fmt(to)} pts` : ' pts')), h('div', { class: 'rk-bar', role: 'progressbar', 'aria-valuenow': Math.round(pct * 100), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: { width: Math.max(3, pct * 100) + '%' } })),
       h('p', { class: 'hint' }, next ? `${Math.round(pct * 100)} % du chemin vers ${next[1]}` : 'Rang le plus haut atteint'))),
     h('div', { class: 'chips' }, h('span', { class: 'chip on' }, icon('bolt', 16), `Aujourd'hui, en cours : ${sign(todayPts)} pts`), st.ns || st.ss ? h('span', { class: 'chip' }, 'Série active, gains x1,25') : null),
-    next ? h('p', { class: 'rk-next' }, 'Prochain badge : ', h('strong', null, next[1]), ` dans ${fmt(to - st.pts)} pts, environ ${Math.ceil((to - st.pts) / 25)} jours au meilleur rythme`) : null);
+    next ? h('p', { class: 'rk-next' }, 'Prochain badge : ', h('strong', null, next[1]), ` dans ${fmt(to - st.pts)} pts`) : null);
   const mine = h('section', null, h('h3', { class: 'rk-h' }, 'Mes badges', h('small', null, ` ${st.maxR + 1} sur ${RANKS.length}`)), h('div', { class: 'rk-grid' }, RANKS.map((x, i) => h('div', { class: 'rk-it' + (i === r ? ' cur' : ''), style: { '--rc': x[4] } }, live(i, 64, i > st.maxR, i > st.maxR ? `${x[1]}, verrouillé` : `Badge ${x[1]}`), h('span', null, x[1]), h('small', null, `${fmt(x[2])} pts`)))));
   const friends = h('section', { class: 'card rk-share' }, h('div', null, h('h3', null, 'Défie tes amis'), h('p', { class: 'hint' }, 'Envoie-leur le lien de MIAM avec ton rang.')), h('button', { class: 'btn primary', onClick: () => share(st) }, icon('share', 18), 'Partager'));
   const sum = achs.reduce((a, [, l]) => a + l.length, 0), got = achs.reduce((a, [, l]) => a + l.filter(x => st.won[x[0]]).length, 0);
