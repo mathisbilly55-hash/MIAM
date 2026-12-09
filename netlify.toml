@@ -1,6 +1,6 @@
 # MIAM sur Netlify : le site va dans dist, la sauvegarde des comptes dans netlify/functions.
 [build]
-  command = "rm -rf dist && mkdir dist && cp -r *.html *.css sw.js *.webmanifest *.png js data vendor dist/"
+  command = "rm -rf dist && mkdir dist && cp -r *.html *.css sw.js *.webmanifest *.png js data vendor mail dist/"
   publish = "dist"
 
 [functions]
