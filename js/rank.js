@@ -4,7 +4,7 @@ import * as db from './db.js';
 import * as S from './state.js';
 import * as C from './calc.js';
 import { reached } from './gold.js';
-import { gem, tick } from './sfx.js';
+import { gem, tick, chest } from './sfx.js';
 import { SITE } from './account.js';
 
 // identifiant, nom, points pour l'obtenir, tolérance en %, couleur. Sous 100 points, pas encore de badge.
@@ -20,7 +20,7 @@ const ACH = [
     ['d500', 'Déficit de 500 kcal minimum sur 1 jour', 10, c => c.d500 >= 1, null, true],
     ['d300', 'Déficit de 300 kcal par jour minimum pendant 7 jours', 30, c => c.d300 >= 7, c => [c.d300, 7], true],
     ['d150', 'Déficit de 150 kcal par jour minimum pendant 30 jours', 50, c => c.d150 >= 30, c => [c.d150, 30], true],
-    ['tol30', '30 jours consécutifs dans la tolérance', 75, c => c.tol >= 30, c => [c.tol, 30]]]],
+    ['tol30', '30 jours d\'affilée proches de ta cible', 75, c => c.tol >= 30, c => [c.tol, 30]]]],
   ['Macronutriments', [
     ['p7', 'Remplir la jauge de protéines 7 jours d\'affilée', 30, c => c.p >= 7, c => [c.p, 7]],
     ['p30', 'Remplir la jauge de protéines 30 jours d\'affilée', 50, c => c.p >= 30, c => [c.p, 30]],
@@ -137,7 +137,7 @@ export function openRank() {
     h('div', { class: 'rk-top' }, live(Math.max(r, 0), 112, r < 0, R ? `Badge ${R[1]}, touche pour l'entendre` : 'Fer, verrouillé'), h('div', null, h('p', { class: 'rk-n' }, R ? `Rang ${r + 1} sur ${RANKS.length}` : 'Pas encore de rang'), h('h3', { class: 'rk-name' }, R ? R[1] : 'Bientôt Fer'),
       h('p', { class: 'rk-pts' }, fmt(st.pts), h('small', null, next ? ` / ${fmt(to)} pts` : ' pts')), h('div', { class: 'rk-bar', role: 'progressbar', 'aria-valuenow': Math.round(pct * 100), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: { width: Math.max(3, pct * 100) + '%' } })),
       h('p', { class: 'hint' }, next ? `${Math.round(pct * 100)} % du chemin vers ${next[1]}` : 'Rang le plus haut atteint'))),
-    h('div', { class: 'chips' }, h('span', { class: 'chip on' }, icon('bolt', 16), `Aujourd'hui, en cours : ${sign(todayPts)} pts`), h('span', { class: 'chip' }, `Tolérance ± ${tolOf(r)} %`), st.ns || st.ss ? h('span', { class: 'chip' }, 'Série active, gains x1,25') : null),
+    h('div', { class: 'chips' }, h('span', { class: 'chip on' }, icon('bolt', 16), `Aujourd'hui, en cours : ${sign(todayPts)} pts`), st.ns || st.ss ? h('span', { class: 'chip' }, 'Série active, gains x1,25') : null),
     next ? h('p', { class: 'rk-next' }, 'Prochain badge : ', h('strong', null, next[1]), ` dans ${fmt(to - st.pts)} pts, environ ${Math.ceil((to - st.pts) / 25)} jours au meilleur rythme`) : null);
   const mine = h('section', null, h('h3', { class: 'rk-h' }, 'Mes badges', h('small', null, ` ${st.maxR + 1} sur ${RANKS.length}`)), h('div', { class: 'rk-grid' }, RANKS.map((x, i) => h('div', { class: 'rk-it' + (i === r ? ' cur' : ''), style: { '--rc': x[4] } }, live(i, 64, i > st.maxR, i > st.maxR ? `${x[1]}, verrouillé` : `Badge ${x[1]}`), h('span', null, x[1]), h('small', null, `${fmt(x[2])} pts`)))));
   const friends = h('section', { class: 'card rk-share' }, h('div', null, h('h3', null, 'Défie tes amis'), h('p', { class: 'hint' }, 'Envoie-leur le lien de MIAM avec ton rang.')), h('button', { class: 'btn primary', onClick: () => share(st) }, icon('share', 18), 'Partager'));
@@ -147,9 +147,9 @@ export function openRank() {
     l.map(([id, t, pts, , prog]) => { const w = st.won[id], pr = !w && prog ? prog(st.c) : null; return h('div', { class: 'rk-a' + (w ? ' done' : '') }, h('span', { class: 'rk-ck' }, w ? icon('check', 16) : null), h('span', { class: 'rk-at' }, h('span', null, t), h('span', { class: 'hint' }, w ? `Obtenue le ${day(w).toLowerCase()}` : pr ? `En cours : ${Math.min(pr[0], pr[1])} sur ${pr[1]} jours` : 'Pas encore')), h('strong', { class: 'rk-ap' }, `+${pts}`)); })))));
   const rules = h('details', { class: 'rk-cat card' }, h('summary', null, h('span', null, 'Comment gagner des points'), icon('down', 18)), h('div', { class: 'rk-rules' },
     h('p', null, 'Chaque nuit à minuit, la journée finie est évaluée.'),
-    h('p', null, h('strong', null, 'Repas : '), `+15 pts si tes calories et tes 3 macros restent à ± ${tolOf(r)} % de ta cible, +19 si c'était déjà le cas la veille. Rien de noté : -5 pts.`),
+    h('p', null, h('strong', null, 'Repas : '), '+15 pts si tes calories et tes 3 macros restent proches de ta cible, +19 si c\'était déjà le cas la veille. Rien de noté : -5 pts.'),
     h('p', null, h('strong', null, 'Sommeil : '), '+5 pts à partir de 7 h, +6 si c\'était déjà le cas la veille. De 6 h à 6 h 59 : 0. Moins de 6 h, ou nuit non notée : -5 pts.'),
-    h('p', null, 'Au mieux +25 pts par jour. Le total ne descend jamais sous 0. Plus le rang monte, plus la tolérance se resserre.'),
+    h('p', null, 'Au mieux +25 pts par jour. Le total ne descend jamais sous 0. Plus ton badge est rare, plus il faut être précis.'),
     now.tg ? null : h('p', null, h('strong', null, 'Calcule ta cible dans Profil pour gagner les points des repas.'))));
   const hist = st.log.length ? h('details', { class: 'rk-cat card' }, h('summary', null, h('span', null, 'Derniers jours'), icon('down', 18)), st.log.map(x => h('div', { class: 'rk-day' }, h('span', null, day(x.d)), h('span', { class: 'hint' }, `Repas ${sign(x.n)}, sommeil ${sign(x.s)}${x.b ? `, réussite +${x.b}` : ''}`), h('strong', null, sign(x.n + x.s + x.b))))) : null;
   sheet({ title: 'Mon rang', full: true, body: h('div', { class: 'rk-page' }, head, mine, friends, wins, h('div', { class: 'rk-list' }, rules, hist)) });
@@ -166,15 +166,23 @@ export function rankTag() {
   const st = state(), R = RANKS[st.r];
   return h('button', { class: 'me-rank', onClick: openRank, 'aria-label': R ? `Mon rang : ${R[1]}` : 'Mon rang' }, badge(Math.max(st.r, 0), 26, !R), h('span', null, R ? `${R[1]}, ${fmt(st.pts)} pts` : `Fer à 100 pts, ${fmt(st.pts)} pts`));
 }
-// Nouveau badge : il tremble, le cadenas s'ouvre, puis le badge apparaît. Une fois par badge.
+// Nouveau badge : sa silhouette apparaît sur fond noir. Un appui le fait trembler, puis il s'ouvre dans un éclair.
 export function unlock(r) {
-  document.querySelector('.cheer')?.remove();
-  const R = RANKS[r], box = h('div', { class: 'cheer', role: 'status' }, h('div', { class: 'medal rk-up', style: { '--rc': R[4] } },
-    h('div', { class: 'unl' }, badge(r, 120, true), badge(r, 120), h('i', { class: 'spk s1' }), h('i', { class: 'spk s2' }), h('i', { class: 'spk s3' })),
-    h('p', { class: 'medal-t' }, 'Nouveau badge débloqué'), h('p', { class: 'medal-n' }, R[1]), h('p', { class: 'hint' }, `Tolérance : ± ${R[3]} %`)));
-  document.body.append(box);
-  setTimeout(tick, 150); setTimeout(tick, 330); setTimeout(() => gem('lock'), 620); setTimeout(() => gem(R[0]), 980);
-  setTimeout(() => box.classList.add('bye'), 3600); setTimeout(() => box.remove(), 4000);
+  document.querySelector('.reveal')?.remove();
+  const R = RANKS[r], parts = Array.from({ length: 26 }, (_, i) => { const a = i / 26 * Math.PI * 2 + Math.random() * .3, d = 130 + Math.random() * 140; return h('i', { class: 'rv-p', style: { '--x': `${Math.cos(a) * d}px`, '--y': `${Math.sin(a) * d}px`, '--s': String(.4 + Math.random()) } }); });
+  const q = h('p', { class: 'rv-q' }, 'Quel badge as-tu gagné ?'), sub = h('p', { class: 'rv-s' }, 'Touche-le pour le découvrir'), name = h('p', { class: 'rv-n', 'aria-live': 'polite' });
+  const b = h('button', { class: 'rv-b', 'aria-label': 'Découvrir le badge' }, h('span', { class: 'rv-rays' }), parts, h('span', { class: 'rv-sil' }, badge(r, 170)), h('span', { class: 'rv-real' }, badge(r, 170)));
+  const box = h('div', { class: 'reveal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Nouveau badge', style: { '--rc': R[4] } }, h('div', { class: 'rv-flash' }), h('div', { class: 'rv-stage' }, b, q, name, sub));
+  let step = 0;
+  const open = () => {
+    step = 1; box.classList.add('go'); chest('open');
+    setTimeout(() => { box.classList.add('shown'); q.textContent = 'Nouveau badge'; name.textContent = R[1]; sub.textContent = 'Touche pour continuer'; gem(R[0]); }, 1150);
+    setTimeout(() => { step = 2; }, 1700);
+  };
+  const end = () => { step = 3; box.classList.add('bye'); setTimeout(() => box.remove(), 350); };
+  box.addEventListener('click', () => step === 0 ? open() : step === 2 ? end() : null);
+  box.addEventListener('keydown', e => { if (e.key === 'Escape' && step !== 1) end(); });
+  document.body.append(box); chest('appear'); b.focus({ preventScroll: true });
 }
 export function watch() {
   if (!on() || document.querySelector('.hello')) return;

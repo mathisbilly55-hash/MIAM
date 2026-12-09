@@ -130,11 +130,32 @@ export function sheet({ title, body, foot, full, onClose, locked }) {
   if (!locked) {
     head.append(iconBtn('close', 'Fermer', () => me.close(), 'x'));
     wrap.firstChild.addEventListener('click', () => me.close());
-    let y0 = null, dy = 0;
-    head.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; y0 = e.clientY; dy = 0; head.setPointerCapture(e.pointerId); panel.style.transition = 'none'; });
-    head.addEventListener('pointermove', e => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); panel.style.transform = `translateY(${dy}px)`; });
-    const up = () => { if (y0 === null) return; y0 = null; panel.style.transition = ''; panel.style.transform = ''; if (dy > 90) me.close(); };
-    head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
+    const scrim = wrap.firstChild;
+    let d = null;
+    const begin = (y, ts) => { d = { y, ly: y, lt: ts, v: 0, p: 0, on: false }; };
+    const follow = (y, ts) => {
+      if (!d) return false;
+      const dy = y - d.y;
+      if (!d.on) { if (dy < 7) { if (dy < -7) d = null; return false; } d.on = true; d.y = y; panel.style.transition = scrim.style.transition = 'none'; }
+      d.v = (y - d.ly) / Math.max(1, ts - d.lt); d.ly = y; d.lt = ts; d.p = Math.max(0, y - d.y);
+      panel.style.transform = `translate3d(0,${d.p}px,0)`; scrim.style.opacity = String(Math.max(0, 1 - d.p / panel.offsetHeight));
+      return true;
+    };
+    const finish = () => {
+      const g = d; d = null;
+      if (!g?.on) return;
+      scrim.style.transition = 'opacity .25s';
+      if (g.p > panel.offsetHeight * .22 || (g.v > .3 && g.p > 40)) { panel.style.transition = 'transform .24s cubic-bezier(.3,.6,.4,1)'; scrim.style.opacity = '0'; me.close(); }
+      else { panel.style.transition = 'transform .36s cubic-bezier(.2,1.25,.4,1)'; panel.style.transform = ''; scrim.style.opacity = ''; }
+    };
+    head.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; begin(e.clientY, e.timeStamp); head.setPointerCapture(e.pointerId); });
+    head.addEventListener('pointermove', e => follow(e.clientY, e.timeStamp));
+    head.addEventListener('pointerup', finish); head.addEventListener('pointercancel', finish);
+    // Dans le contenu : seulement quand il est déjà tout en haut, et pas sur les molettes ni les listes qui défilent de côté.
+    const SKIP = '.noswipe, .wheels, .wcol, textarea, select, input[type=range], .roll, .slide';
+    bodyEl.addEventListener('touchstart', e => { if (e.touches.length === 1 && bodyEl.scrollTop <= 0 && !e.target.closest(SKIP)) begin(e.touches[0].clientY, e.timeStamp); else d = null; }, { passive: true });
+    bodyEl.addEventListener('touchmove', e => { if (d && (d.on || bodyEl.scrollTop <= 0) && follow(e.touches[0].clientY, e.timeStamp)) e.preventDefault(); }, { passive: false });
+    bodyEl.addEventListener('touchend', finish); bodyEl.addEventListener('touchcancel', finish);
   }
   // Le clavier se cache quand on fait défiler une liste.
   bodyEl.addEventListener('touchmove', () => { const a = document.activeElement; if (a?.tagName === 'INPUT' && bodyEl.contains(a) && a.type === 'search') a.blur(); }, { passive: true });

@@ -74,3 +74,23 @@ export function gem(k) {
   buzz(k === 'lock' ? 8 : [10, 30, 10]);
   if (ready()) GEM[k]?.();
 }
+// Souffle qui monte, pour la montée en tension avant l'ouverture.
+function hiss(at, len, f0, f1, vol) {
+  const r = ctx.sampleRate, n = Math.round(r * len), b = ctx.createBuffer(1, n, r), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime + at;
+  bp.type = 'bandpass'; bp.Q.value = 1.4; bp.frequency.setValueAtTime(f0, t); bp.frequency.exponentialRampToValueAtTime(f1, t + len);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + len * .95); g.gain.linearRampToValueAtTime(0, t + len);
+  src.buffer = b; src.connect(bp).connect(g).connect(ctx.destination); src.start(t);
+}
+// Ouverture façon coffre magique : apparition, coups qui s'accélèrent, montée, éclat et fanfare.
+export function chest(p) {
+  if (p === 'appear') { buzz(20); if (!ready()) return; thud(0, .35, 160); [784, 988, 1175].forEach((f, k) => tone('sine', f, f, 1, .03, .12 + k * .09)); return; }
+  buzz([30, 190, 40, 150, 50, 110, 70, 80, 300]);
+  if (!ready()) return;
+  [0, .22, .42, .6, .76, .9, 1.01].forEach((t, k) => { thud(t, .09, 500 + k * 380); tone('triangle', 170 + k * 55, 130 + k * 45, .14, .13, t); });
+  hiss(.15, 1, 250, 7000, .3); tone('sawtooth', 110, 990, 1.9, .03, .15);
+  thud(1.13, .6, 6000); thud(1.13, .7, 300); tone('sine', 80, 40, .6, .25, 1.13);
+  [523, 659, 784, 1047, 1319, 1568].forEach((f, k) => { tone('triangle', f, f, 1.4, .055, 1.16 + k * .045); tone('sine', f * 2, f * 2, .7, .02, 1.16 + k * .045); });
+  [2093, 2637, 3136, 4186, 3520, 4699].forEach((f, k) => tone('sine', f, f, .45, .025, 1.45 + k * .07));
+}
