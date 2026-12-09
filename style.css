@@ -204,9 +204,9 @@ select.in{background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%)
 /* Fenêtres */
 .wrap{position:fixed;inset:var(--vt,0) 0 auto;height:var(--vh,100dvh);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .scrim{position:absolute;inset:0;background:rgba(0,0,0,.72);animation:fade .2s}
-.sheet{position:relative;display:flex;flex-direction:column;width:100%;max-width:560px;max-height:calc(100% - var(--sat) - 12px);background:var(--card);border-radius:24px 24px 0 0;animation:up .24s cubic-bezier(.2,.8,.2,1);transition:transform .2s}
+.sheet{position:relative;display:flex;flex-direction:column;width:100%;max-width:560px;max-height:calc(100% - var(--sat) - 12px);background:var(--card);border-radius:24px 24px 0 0;animation:up .34s cubic-bezier(.22,.9,.3,1);transition:transform .24s cubic-bezier(.3,.6,.4,1);will-change:transform}
 .sheet.full{height:calc(100% - var(--sat) - 12px)}
-.out .scrim{opacity:0;transition:opacity .2s}.out .sheet{transform:translateY(100%)!important}
+.out .scrim{opacity:0!important;transition:opacity .24s!important}.out .sheet{transform:translateY(100%)!important}
 .sh-head{display:flex;align-items:center;position:relative;padding:20px 6px 6px 20px;touch-action:none;min-height:60px;flex:none}
 .sh-head h2{flex:1;font-size:21px;overflow-wrap:anywhere;outline:0;max-height:3.6em;overflow:hidden}
 .grip{position:absolute;top:8px;left:50%;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:var(--line)}
@@ -226,7 +226,7 @@ select.in{background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%)
 .cam-frame{position:absolute;inset:26% 10%;border:3px solid var(--acc);border-radius:16px}.cam-frame.sq{inset:12% 22%}.hit .cam-frame{border-width:6px}.off .cam-frame{display:none}
 .cam-msg{color:#fff;position:absolute;inset:auto 0 0;padding:12px;text-align:center;font-size:15px;background:rgba(0,0,0,.6)}.off .cam-msg{position:static;background:none;color:inherit}.cam-box.off{background:var(--field)}
 .torch{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.6);color:#fff}
-@keyframes fade{from{opacity:0}}@keyframes up{from{transform:translateY(40px);opacity:0}}
+@keyframes fade{from{opacity:0}}@keyframes up{from{transform:translateY(100%)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* Page de vérification */
 .tests{max-width:560px;margin:auto;padding:calc(var(--sat) + 24px) 20px 40px}.tests ul{list-style:none;padding:0}.tests li{padding:8px 0;border-bottom:.5px solid var(--line);font-size:15px}.tests .ko{color:var(--red)}
@@ -335,3 +335,30 @@ select.in{background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%)
 @keyframes shackle{to{transform:translateY(-7px) rotate(-38deg)}}
 @keyframes lockgo{to{opacity:0;transform:scale(1.25)}}
 @keyframes reveal{0%{transform:scale(0)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+.sh-body{overscroll-behavior-y:contain}
+/* Nouveau badge : silhouette à deviner sur fond noir */
+.reveal{position:fixed;inset:0;z-index:70;background:#000;display:grid;place-items:center;overflow:hidden;animation:fade .35s;cursor:pointer;-webkit-tap-highlight-color:transparent;color:#fff}
+.reveal.bye{opacity:0;transition:opacity .3s}
+.rv-stage{display:grid;justify-items:center;gap:12px;text-align:center;padding:24px}
+.rv-b{position:relative;width:210px;height:210px;display:grid;place-items:center;margin-bottom:30px;border-radius:50%;outline:0}
+.rv-b>span:not(.rv-rays){grid-area:1/1;display:grid}
+.rv-rays{position:absolute;inset:-190px;border-radius:50%;pointer-events:none;background:repeating-conic-gradient(rgba(255,255,255,.12) 0 9deg,transparent 9deg 18deg);-webkit-mask:radial-gradient(circle,#000 14%,transparent 64%);mask:radial-gradient(circle,#000 14%,transparent 64%);animation:spin 20s linear infinite}
+.rv-sil{filter:brightness(0) drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 26px rgba(170,205,255,.6));animation:float 2.4s ease-in-out infinite}
+.rv-real{opacity:0;transform:scale(0)}
+.rv-q{font:800 27px/1.2 var(--round)}
+.rv-n{font:900 58px/1 var(--round);color:var(--rc);min-height:58px;opacity:0;transform:scale(.5);text-shadow:0 0 34px color-mix(in srgb,var(--rc) 65%,transparent)}
+.rv-s{color:#8e8e93;font-size:15px;animation:blink 1.6s ease-in-out infinite}
+.rv-flash{position:fixed;inset:0;z-index:2;background:#fff;opacity:0;pointer-events:none}
+.rv-p{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px;border-radius:50%;background:var(--rc);box-shadow:0 0 12px var(--rc);opacity:0;pointer-events:none}
+.go .rv-sil{animation:charge 1.15s cubic-bezier(.5,0,.75,0) forwards}.go .rv-rays{animation-duration:2.5s}.go .rv-s{visibility:hidden}
+.go .rv-flash{animation:flash .65s 1.05s ease-out}
+.reveal.shown .rv-b .rv-sil{display:none}.reveal.shown .rv-b .rv-real{opacity:1;animation:reveal .75s cubic-bezier(.2,1.6,.4,1) forwards}.shown .glint{animation:glint .8s .4s ease-out}
+.shown .rv-rays{background:repeating-conic-gradient(color-mix(in srgb,var(--rc) 50%,transparent) 0 9deg,transparent 9deg 18deg);animation-duration:9s}
+.shown .rv-n{opacity:1;transform:none;transition:opacity .4s .12s,transform .55s .12s cubic-bezier(.2,1.6,.4,1)}
+.shown .rv-s{visibility:visible;animation-delay:.6s}
+.shown .rv-p{animation:burst 1.1s ease-out forwards}
+@keyframes charge{12%{transform:rotate(-8deg) scale(1.04)}24%{transform:rotate(8deg) scale(1.06)}36%{transform:rotate(-10deg) scale(1.09)}48%{transform:rotate(10deg) scale(1.12)}60%{transform:rotate(-12deg) scale(1.15)}72%{transform:rotate(12deg) scale(1.2)}84%{transform:rotate(-6deg) scale(1.26)}100%{transform:scale(1.4);filter:brightness(0) drop-shadow(0 0 8px #fff) drop-shadow(0 0 70px #fff)}}
+@keyframes flash{25%{opacity:1}100%{opacity:0}}
+@keyframes burst{0%{opacity:1;transform:scale(.3)}100%{opacity:0;transform:translate(var(--x),var(--y)) scale(var(--s))}}
+@keyframes spin{to{transform:rotate(1turn)}}@keyframes float{50%{transform:translateY(-9px)}}@keyframes blink{50%{opacity:.4}}
+@media (prefers-reduced-motion:reduce){.rv-rays,.rv-sil,.rv-s{animation:none}.go .rv-sil{animation:none}}
