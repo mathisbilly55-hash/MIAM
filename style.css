@@ -298,21 +298,21 @@ select.in{background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%)
 .rk-bar.sm{height:6px;margin:6px 0 0;width:100%}
 .rank-b{display:flex;align-items:center;gap:14px;text-align:left;width:100%}.rb-t{flex:1;min-width:0;display:grid}.rb-t strong{font:800 22px/1.15 var(--round)}.rb-p{font:800 20px/1 var(--round);white-space:nowrap}.rb-p small{font-size:13px;color:var(--dim)}
 .me-rank{display:flex;align-items:center;gap:8px;margin-top:8px;padding:5px 12px 5px 6px;border-radius:20px;background:var(--field);font-weight:600;font-size:14px}
-.rk-hero{display:grid;gap:14px}.rk-top{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}
+.rk-hero{display:grid;gap:20px;padding:24px 20px}.rk-top{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}
 .rk-n{color:var(--dim);font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:.06em}.rk-name{font:900 32px/1.05 var(--round);color:var(--rc);margin:2px 0 6px}
 :root[data-miam=light] .rk-name{color:color-mix(in srgb,var(--rc) 65%,#000)}
 .rk-pts{font:800 22px/1.1 var(--round)}.rk-pts small{font-size:15px;color:var(--dim)}
 .rk-next{border-top:.5px solid var(--line);padding-top:12px;color:var(--dim)}.rk-next strong{color:var(--ink)}
 .chip.on{background:color-mix(in srgb,var(--acc) 22%,transparent);color:var(--ink)}
-.rk-h{font:800 20px/1.2 var(--round);margin:4px 0 14px}.rk-h small{font-size:15px;color:var(--dim);font-weight:600}
-.rk-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px 6px}
-.rk-it{display:grid;justify-items:center;gap:6px;text-align:center;font-size:12.5px;line-height:1.2;color:var(--dim)}
+.rk-h{font:800 21px/1.2 var(--round);margin:0 0 18px}.rk-h small{font-size:15px;color:var(--dim);font-weight:600}
+.rk-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 8px;padding:8px 0 4px}
+.rk-it{display:grid;justify-items:center;gap:8px;text-align:center;font-size:14px;line-height:1.2;color:var(--dim)}.rk-it small{font-size:12px;margin-top:-4px}
 .rk-it .bdg:not(.lock)+span{color:var(--ink);font-weight:600}
 .rk-it.cur .bdg::before{content:"";position:absolute;inset:-7px;border-radius:50%;border:2.5px solid var(--rc);box-shadow:0 0 22px color-mix(in srgb,var(--rc) 55%,transparent)}
 .rk-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.rk-cards h3{font:800 16px/1.2 var(--round);margin-bottom:10px}.rk-cards p+p{margin-top:6px}
 .rk-tol{text-align:center}.rk-g{width:100%;max-width:150px;margin:0 auto;display:block}.rk-g0,.rk-g1{fill:none;stroke-width:9;stroke-linecap:round}.rk-g0{stroke:var(--field)}.rk-g1{stroke:var(--acc)}
 .rk-big{font:900 26px/1 var(--round);margin:-4px 0 8px}
-.rk-cat{padding:0 18px}.rk-cat+.rk-cat{margin-top:12px}.rk-cat summary{display:flex;align-items:center;gap:10px;min-height:56px;list-style:none;cursor:pointer;font-weight:700}.rk-cat summary::-webkit-details-marker{display:none}.rk-cat summary>span:first-child{flex:1}
+.rk-cat{padding:0 18px}.rk-cat summary{display:flex;align-items:center;gap:10px;min-height:56px;list-style:none;cursor:pointer;font-weight:700}.rk-cat summary::-webkit-details-marker{display:none}.rk-cat summary>span:first-child{flex:1}
 .rk-cat summary svg{transition:transform .25s}.rk-cat[open] summary svg{transform:rotate(180deg)}.rk-cat[open]{padding-bottom:8px}
 .rk-a,.rk-day{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:.5px solid var(--line)}
 .rk-ck{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center}.rk-a.done .rk-ck{background:var(--acc);border-color:var(--acc);color:#000}
@@ -321,3 +321,17 @@ select.in{background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%)
 .rk-rules p{margin-bottom:10px;line-height:1.5}
 .rk-up .bdg-s{margin:0 auto 10px}
 .share-u{font-weight:700;margin:10px 0 16px}
+.rk-page{display:grid;gap:34px;padding-bottom:24px}.rk-list{display:grid;gap:14px}
+.rk-share{display:flex;align-items:center;gap:16px;padding:20px}.rk-share>div{flex:1}.rk-share h3{font:800 18px/1.2 var(--round);margin-bottom:4px}.rk-share .btn{width:auto;flex:none;padding:0 20px}
+.rk-a,.rk-day{padding:16px 0}.rk-cat summary{min-height:62px}
+/* Badge débloqué : il tremble, le cadenas s'ouvre et s'envole, le badge apparaît */
+.unl{position:relative;width:120px;height:120px;margin:0 auto 14px}.unl>svg{position:absolute;inset:0}
+.unl .off{animation:shake .45s .1s,lockgo .35s .75s forwards}
+.unl .off .lk-s{transform-box:view-box;transform-origin:41px 49px;animation:shackle .25s .55s forwards}
+.unl .bdg-s:not(.off){transform:scale(0);animation:reveal .6s .9s cubic-bezier(.2,1.6,.4,1) forwards}
+.unl .glint{animation:glint .8s 1.35s ease-out}
+.unl .spk{animation:spk .7s 1.15s ease-out}.unl .s2{animation-delay:1.3s}.unl .s3{animation-delay:1.42s}
+@keyframes shake{20%{transform:rotate(-6deg)}40%{transform:rotate(6deg)}60%{transform:rotate(-4deg)}80%{transform:rotate(3deg)}}
+@keyframes shackle{to{transform:translateY(-7px) rotate(-38deg)}}
+@keyframes lockgo{to{opacity:0;transform:scale(1.25)}}
+@keyframes reveal{0%{transform:scale(0)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
