@@ -133,6 +133,7 @@ function rollDay() { const t = S.today(); if (day0 && t !== day0) { if (S.ui.day
   if (!db.settings().welcomed) L.hello();
   G.start();
   L.fromMail();
+  if (!P.framed) setTimeout(() => import('./account.js').then(m => m.welcome()), 4000);
   setInterval(() => { J.tickFast(); rollDay(); }, 20000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { rollDay(); J.tickFast(); } });
   if ('serviceWorker' in navigator && !P.framed) {

@@ -61,6 +61,16 @@ async function mail(json) {
 }
 export const sendCode = (email, why, name) => mail({ a: 'send', email, why, name });
 export const useCode = (email, code, password, name) => mail({ a: 'set', email, code, password, name });
+// Mail de bienvenue : demandé une fois par appareil, envoyé une seule fois par compte (le serveur vérifie).
+export async function welcome() {
+  const s = session(), k = 'miam-welcome-' + s?.id;
+  if (!s || s.ended) return;
+  try { if (localStorage.getItem(k)) return; } catch { return; }
+  try {
+    const r = await fetch(BASE + '/api/mail', { method: 'POST', cache: 'no-store', credentials: 'omit', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await fresh() }, body: JSON.stringify({ a: 'welcome' }) });
+    if (r.ok) localStorage.setItem(k, '1');
+  } catch { /* nouvel essai à la prochaine ouverture */ }
+}
 
 const ENDED = 'Reconnecte-toi dans Profil, Mon compte.';
 let going = null;

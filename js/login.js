@@ -53,6 +53,7 @@ async function enter(s) {
   A.use(s); G.forget();
   const ok = await G.settle();
   if (ok && s.name && !S.profile().name) db.put('profile', { ...S.profile(), name: s.name });
+  A.welcome();
   const end = () => { done(); toast(ok ? 'Connecté' : 'Connecté. La sauvegarde se fera dans un instant.'); };
   closeAll();
   if (ok && !S.profile().sex) steps(end); else end();
@@ -102,12 +103,21 @@ export function openAuth(mode, email = '') {
 function waitMail(email, password) {
   form({ title: 'Regarde tes mails', label: 'C\'est validé, continuer', fields: [h('p', { class: 'lead' }, 'Un message vient de partir vers ', h('strong', null, email), '.'), h('ol', { class: 'steps' }, h('li', null, 'Ouvre-le et appuie sur le lien de confirmation (« Confirm your mail »).'), h('li', null, 'Reviens ici et appuie sur le bouton ci-dessous.')), h('p', { class: 'hint' }, 'Le message est en anglais et vient de Netlify, l\'hébergeur de MIAM. Regarde aussi dans les indésirables.')], go: async () => { await enter(await A.login(email, password)); } });
 }
+// « Renvoyer le code », disponible après une minute (le serveur refuse plus tôt).
+function again(send) {
+  const b = h('button', { type: 'button', class: 'link dim' }); let left = 60, t = 0;
+  const tick = () => { b.disabled = left > 0; b.textContent = left > 0 ? `Renvoyer le code dans ${left} s` : 'Renvoyer le code'; if (left-- > 0) t = setTimeout(tick, 1000); };
+  b.addEventListener('click', async () => { if (b.disabled) return; b.disabled = true; try { await send(); toast('Nouveau code envoyé'); left = 60; tick(); } catch (e) { toast(e.message); b.disabled = false; } });
+  tick(); new MutationObserver((_, o) => { if (!b.isConnected) { clearTimeout(t); o.disconnect(); } }).observe(document.body, { childList: true, subtree: true });
+  return h('div', { class: 'swap' }, b);
+}
 // Code reçu par mail, puis mot de passe. Tout se passe dans l'application.
 function askCode(email, known) {
   const c = h('input', { type: 'text', class: 'in big code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 7, 'aria-label': 'Code à 6 chiffres' }), p = known ? null : pass(true), num = () => c.value.replace(/\D/g, '');
   form({ title: 'Regarde tes mails', label: 'Valider', fields: [h('p', { class: 'lead' }, 'Un code à 6 chiffres vient de partir vers ', h('strong', null, email), '. Il est valable 10 minutes.'), field('Code', c), p ? field('Nouveau mot de passe', p, `Au moins ${MIN} caractères.`) : null, h('p', { class: 'hint' }, 'Rien reçu ? Regarde dans les indésirables.')],
     check: () => num().length !== 6 ? 'Recopie les 6 chiffres du mail.' : p ? badPass(p.value) : '',
-    go: async () => { const w = p ? p.value : known.password; await A.useCode(email, num(), w, known?.name); await enter(await A.login(email, w)); if (p) toast('Mot de passe changé'); } });
+    go: async () => { const w = p ? p.value : known.password; await A.useCode(email, num(), w, known?.name); await enter(await A.login(email, w)); if (p) toast('Mot de passe changé'); },
+    under: again(() => A.sendCode(email, known ? 'signup' : 'reset', known?.name)) });
 }
 const mailSent = v => sheet({ title: 'Regarde tes mails', body: [h('p', { class: 'lead' }, `Si un compte existe pour ${v}, un lien vient de partir. Le message vient de Netlify, l'hébergeur de MIAM, et il est en anglais. Regarde aussi dans les indésirables.`)] });
 const link = async v => { try { await A.recover(v); } catch (e) { if (!/Aucun compte/.test(e.message)) throw e; } };
@@ -130,6 +140,7 @@ function newPassword(title, save, skip) {
 }
 // Liens reçus par mail : validation du compte, mot de passe oublié, invitation.
 export async function fromMail() {
+  if (location.hash === '#compte') { history.replaceState(history.state, '', location.pathname + location.search); return openAccount(); }
   const x = /^#(confirmation|recovery|invite)_token=([\w.-]+)/.exec(location.hash);
   if (!x) return;
   history.replaceState(history.state, '', location.pathname + location.search);
