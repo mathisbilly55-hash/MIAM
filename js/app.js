@@ -11,6 +11,7 @@ import * as P from './profile.js';
 import * as L from './login.js';
 import { avatar } from './photo.js';
 import { check as gold } from './gold.js';
+import { watch } from './rank.js';
 import { tick, pop, setOn } from './sfx.js';
 
 const TABS = ['journal', 'stats', 'foods', 'profile'], NAMES = { journal: 'Journal', stats: 'Stats', foods: 'Aliments', profile: 'Profil' };
@@ -48,6 +49,7 @@ function render() {
   queued = false;
   for (const id of TABS) pages[id].dirty = true;
   paint(S.ui.tab);
+  try { watch(); } catch (e) { console.error(e); }
   if (cur !== S.ui.tab) slideTo(S.ui.tab, cur !== null);
   face();
 }

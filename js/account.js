@@ -59,7 +59,7 @@ async function mail(json) {
   const e = (await r.json().catch(() => ({}))).error;
   throw new Known({ attendre: 'Un code vient déjà de partir. Patiente une minute.', trop: 'Trop d\'essais. Réessaie dans une heure.', code: 'Ce code est incorrect ou expiré.', passe: 'Choisis un mot de passe plus long.' }[e] || 'L\'envoi a échoué. Réessaie dans un instant.');
 }
-export const sendCode = (email, why) => mail({ a: 'send', email, why });
+export const sendCode = (email, why, name) => mail({ a: 'send', email, why, name });
 export const useCode = (email, code, password, name) => mail({ a: 'set', email, code, password, name });
 
 const ENDED = 'Reconnecte-toi dans Profil, Mon compte.';

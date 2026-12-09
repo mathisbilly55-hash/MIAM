@@ -92,7 +92,7 @@ export function openAuth(mode, email = '') {
     check: () => badMail(m.value.trim()) || (up ? badPass(p.value) || (agree.checked ? '' : 'Coche la case pour créer ton compte.') : p.value ? '' : 'Indique ton mot de passe.'),
     go: async () => {
       const v = m.value.trim();
-      if (up && await A.sendCode(v, 'signup')) { const w = p.value, nm = name.value.trim(); sh.close(); return askCode(v, { password: w, name: nm }); }
+      if (up && await A.sendCode(v, 'signup', name.value.trim())) { const w = p.value, nm = name.value.trim(); sh.close(); return askCode(v, { password: w, name: nm }); }
       if (up && await A.signup(v, p.value, name.value.trim())) { const w = p.value; sh.close(); return waitMail(v, w); }
       await enter(await A.login(v, p.value));
     },

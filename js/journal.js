@@ -114,7 +114,7 @@ const note = (t, label, fn, skip) => h('div', { class: 'note bar-note' }, icon('
 
 /* ---------- Frise des jours : elle roule sous le doigt, un cran par jour ---------- */
 const LET = ['D', 'L', 'M', 'M', 'J', 'V', 'S'], say = () => document.dispatchEvent(new Event('miam'));
-let roll, days = [], idx = -1, built = '', rest = 0, title, sub, pick;
+let roll, days = [], idx = -1, built = '', rest = 0, title, sub, pick, head;
 const w7 = () => roll.clientWidth / 7;
 function mark(i) {
   roll.children[idx]?.classList.remove('sel'); idx = i; roll.children[i]?.classList.add('sel');
@@ -132,7 +132,8 @@ export function strip() {
     clearTimeout(rest); rest = setTimeout(() => { rest = 0; if (days[idx] && days[idx] !== S.ui.day) { S.ui.day = days[idx]; say(); } }, 150);
   }, { passive: true });
   new ResizeObserver(() => { if (roll.clientWidth && idx >= 0) jump(idx); }).observe(roll);
-  return h('div', { class: 'strip noswipe' }, h('div', { class: 'week' }, h('div', { class: 'rollw' }, roll)), h('div', { class: 'day' }, title, sub, pick));
+  head = h('div', { class: 'day' }, title, sub, pick);
+  return h('div', { class: 'strip noswipe' }, h('div', { class: 'week' }, h('div', { class: 'rollw' }, roll)));
 }
 export function syncStrip() {
   const t = S.today(), day = S.ui.day;
@@ -147,7 +148,7 @@ export function syncStrip() {
 }
 export function view() {
   const day = S.ui.day, closed = S.isClosed(day), has = S.entriesOf(day).length > 0, future = day > S.today();
-  return [banner(day), hero(day), day === S.today() ? fastCard() : null, S.MEALS.map(m => mealCard(m, day)),
+  return [head, banner(day), hero(day), day === S.today() ? fastCard() : null, S.MEALS.map(m => mealCard(m, day)),
     future ? null : h('div', { class: 'close-day' }, closed ? [h('p', null, icon('check', 20), 'Journée clôturée'), btn('Rouvrir', () => db.put('days', { ...db.get('days', day), id: day, closed: false }), 'ghost')]
       : [btn('Clôturer la journée', () => { db.put('days', { ...db.get('days', day), id: day, closed: true }); buzz(30); toast('Journée clôturée'); }, '', 'check'), h('p', { class: 'hint' }, has ? 'Quand tout est noté, clôture pour la compter dans tes statistiques.' : 'Rien de noté ce jour-là.')])];
 }

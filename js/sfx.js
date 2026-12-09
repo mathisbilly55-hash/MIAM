@@ -50,3 +50,28 @@ export function coin(at = 0) {
   const ring = (f, w, v) => [[1, 1], [2.76, .5], [5.4, .25], [8.93, .12]].forEach(([k, a]) => tone('sine', f * k, f * k, .9 / Math.sqrt(k), v * a, at + w));
   ring(1180, 0, .12); ring(1240, .11, .09); ring(1290, .19, .06); ring(1320, .25, .035);
 }
+// Badges : un son par matière (métal plus ou moins clair, verre, perle, cristal).
+function ring(f, parts, len, vol, at = 0) { for (const [k, a] of parts) tone('sine', f * k, f * k, len / Math.sqrt(k), vol * a, at); }
+function thud(at, len, f) {
+  const r = ctx.sampleRate, n = Math.round(r * len), b = ctx.createBuffer(1, n, r), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / r * 40);
+  const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain(); lp.type = 'lowpass'; lp.frequency.value = f; g.gain.value = .5;
+  src.buffer = b; src.connect(lp).connect(g).connect(ctx.destination); src.start(ctx.currentTime + at);
+}
+const BELL = [[1, 1], [2.76, .45], [5.4, .2], [8.93, .08]];
+export function gem(i) {
+  buzz(i < 5 ? [18] : [10, 30, 10]);
+  if (!ready()) return;
+  [
+    () => { thud(0, .12, 900); ring(196, [[1, 1], [2.32, .5], [4.25, .25]], .3, .12); },
+    () => { thud(0, .06, 2200); ring(392, BELL, .9, .11); },
+    () => ring(880, BELL, 1.1, .1),
+    () => coin(),
+    () => { ring(1568, [[1, 1], [2, .35], [3.01, .12]], 1.6, .08); ring(1576, [[1, .6]], 1.6, .05, .02); },
+    () => [1319, 1760, 2093].forEach((f, k) => ring(f, [[1, 1], [2.4, .25]], .5, .08, k * .07)),
+    () => { tone('sine', 360, 720, .28, .2); tone('sine', 720, 900, .18, .06, .05); },
+    () => [2093, 2637, 3136, 4186, 5274].forEach((f, k) => tone('sine', f, f, .35, .07, k * .045)),
+    () => { ring(659, [[1, 1], [2.4, .3]], 1, .1); ring(988, [[1, .7]], .9, .07, .09); },
+    () => [523, 659, 784, 988, 1319].forEach((f, k) => { tone('sine', f, f * 1.004, 1.4, .05, k * .08); tone('triangle', f * 2, f * 2, .6, .015, k * .08); }),
+  ][i]?.();
+}

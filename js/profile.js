@@ -6,6 +6,7 @@ import * as C from './calc.js';
 import * as S from './state.js';
 import * as G from './sync.js';
 import * as A from './account.js';
+import { rankTag } from './rank.js';
 import { numIn } from './wheel.js';
 import { avatar, openMyPhoto } from './photo.js';
 import { setOn, pop } from './sfx.js';
@@ -135,6 +136,21 @@ export function openSync() {
   const sh = sheet({ title: 'Sauvegarde automatique', onClose: () => off(), body: [st, h('p', { class: 'hint' }, `Chaque changement part tout seul vers ${c.owner}/${c.repo}, ton dépôt privé. Tes autres appareils le reçoivent en une minute environ.`), btn('Relier un autre appareil', openPair, 'primary', 'share'), btn('Synchroniser maintenant', () => G.now(), '', 'sync'),
     btn('Arrêter sur cet appareil', async () => { if (await ask('Arrêter la sauvegarde ?', 'Cet appareil n\'enverra plus rien. Ce qui est déjà sur GitHub reste en place.', 'Arrêter', true)) { db.saveSettings({ github: null }); G.forget(); sh.close(); toast('Sauvegarde arrêtée sur cet appareil'); } }, 'ghost'), h('p', { class: 'hint' }, 'Téléphone perdu ? Supprime le jeton MIAM dans GitHub, Settings, Developer settings.')] });
 }
+// Partager le lien de MIAM : feuille de partage du téléphone, copie, ou QR code à scanner par un ami à côté.
+async function qr(text, label) {
+  if (!window.qrcode) await new Promise((ok, ko) => { const x = document.createElement('script'); x.src = './vendor/qrcode.js'; x.onload = ok; x.onerror = ko; document.head.append(x); }).catch(() => {});
+  if (!window.qrcode) return null;
+  const q = window.qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(); let d = ''; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+  return svg('svg', { class: 'qr', viewBox: `-2 -2 ${n + 4} ${n + 4}`, role: 'img', 'aria-label': label }, svg('rect', { x: -2, y: -2, width: n + 4, height: n + 4, fill: '#fff' }), svg('path', { d, fill: '#000', 'shape-rendering': 'crispEdges' }));
+}
+async function openShare() {
+  const url = A.SITE + '/', text = 'Je note mes repas avec MIAM : gratuit, sans publicité, et ça marche sur iPhone et Android.';
+  const copy = async () => { try { await navigator.clipboard.writeText(url); toast('Lien copié'); } catch { toast('Copie impossible ici. Fais scanner le QR code.'); } };
+  const code = await qr(url, 'QR code du lien de MIAM');
+  sheet({ title: 'Partager MIAM', body: [h('p', { class: 'lead' }, 'Envoie le lien à tes amis, ou fais-leur scanner ce code avec l\'appareil photo.'), code, h('p', { class: 'center share-u' }, url.replace('https://', '').replace(/\/$/, '')),
+    navigator.share ? btn('Partager le lien', async () => { try { await navigator.share({ title: 'MIAM', text, url }); } catch { /* annulé */ } }, 'primary', 'share') : null, btn('Copier le lien', copy, navigator.share ? '' : 'primary', 'copy')] });
+}
 // L'autre appareil scanne ce QR code et reçoit tout, sans rien taper.
 async function openPair() {
   if (!await ask('Relier un autre appareil', 'Le QR code qui va s\'afficher donne accès à tes données. Ne le montre et ne l\'envoie à personne.', 'Afficher')) return;
@@ -216,9 +232,10 @@ export function view() {
   const end = h('select', { class: 'in mini', 'aria-label': 'Ma journée se termine à', onChange: e => { db.saveSettings({ dayEnd: Number(e.target.value) }); S.ui.day = S.today(); redraw(); } }, [0, 1, 2, 3, 4, 5].map(x => h('option', { value: x, selected: (st.dayEnd || 0) === x }, x ? `${x} h du matin` : 'minuit')));
   const admin = A.session() ? A.isAdmin() : !!G.github();
   const g = { lose: 'Perdre', keep: 'Maintenir', gain: 'Prendre' }[p.goal || 'keep'];
-  return [h('section', { class: 'me' }, h('button', { class: 'ava-b', 'aria-label': 'Changer ma photo', onClick: openMyPhoto }, avatar(p.name, 'big'), h('span', { class: 'ava-e' }, icon('photo', 16))), h('div', null, h('h1', null, p.name || (admin && !A.session() ? 'Mathis' : 'Mon profil')), admin ? h('p', { class: 'hint' }, 'Administrateur') : null)),
+  return [h('section', { class: 'me' }, h('button', { class: 'ava-b', 'aria-label': 'Changer ma photo', onClick: openMyPhoto }, avatar(p.name, 'big'), h('span', { class: 'ava-e' }, icon('photo', 16))), h('div', null, h('h1', null, p.name || (admin && !A.session() ? 'Mathis' : 'Mon profil')), admin ? h('p', { class: 'hint' }, 'Administrateur') : null, rankTag())),
     h('div', { class: 'rows' }, row('lock', 'Mon compte et mot de passe', A.session() ? A.session().email : 'Se connecter ou créer un compte', openAccount), row('sync', 'Sauvegarde automatique', syncText(), openSync)),
     h('div', { class: 'rows' }, row('profile', 'Mes informations', p.height ? `${fmt(p.height)} cm` + (S.noNum() || !S.lastKg() ? '' : `, ${fmt(S.lastKg(), 1)} kg`) : 'À compléter', openBody), row('target', 'Ma cible', !sf.canTarget ? 'Non calculée' : t && !S.noNum() ? `${g}, ${fmt(t.kcal)} kcal par jour` : t ? g : 'À calculer', openTarget), row('heart', 'Santé', sf.answered ? 'Réponses enregistrées' : 'Quelques questions pour t\'éviter les mauvais conseils', openHealth), row('clock', 'Jeûne', p.fasting && sf.canFast ? `${p.fastHours || 14} h` : 'Désactivé', openFasting), row('bell', 'Rappels', 'Dans ton calendrier', openReminders)),
+    h('div', { class: 'rows' }, row('share', 'Partager MIAM', 'Envoie le lien à tes amis', openShare)),
     h('div', { class: 'rows' }, row('save', 'Copie de secours', 'Fichier, en plus', openBackup), row('search', 'Tester Open Food Facts', 'Vérifie la recherche de produits en ligne', openOffTest)),
     h('div', { class: 'rows' }, h('div', { class: 'row theme' }, h('span', { class: 'row-i' }, icon('sun')), h('span', { class: 'row-t' }, 'Thème'), seg([['dark', 'Sombre'], ['light', 'Clair'], ['auto', 'Auto']], window.miamTheme.get(), v => { window.miamTheme.set(v); redraw(); }, 'Thème'), themeHours()), toggle('Sons et vibrations', !st.mute, v => { db.saveSettings({ mute: !v }); setOn(v); if (v) setTimeout(pop, 60); }), toggle('Mode sans chiffres', S.noNum(), v => db.put('profile', { ...S.profile(), noNumbers: v }), 'Cache les calories, les macros et le poids'), h('div', { class: 'row' }, h('span', { class: 'row-t' }, 'Ma journée se termine à'), end)),
     h('div', { class: 'rows' }, row('lock', 'Vie privée', null, openPrivacy), row('info', 'À propos', `MIAM ${S.VERSION}`, openAbout), A.session() ? null : row('trash', 'Effacer toutes mes données', null, wipe))];

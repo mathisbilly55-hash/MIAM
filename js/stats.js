@@ -3,6 +3,7 @@ import { h, s, icon, btn, iconBtn, sheet, fmt, fmtDay, cap, toast, ask, slider }
 import * as db from './db.js';
 import * as C from './calc.js';
 import * as S from './state.js';
+import { rankRow } from './rank.js';
 import * as A from './add.js';
 
 const go = day => { S.ui.day = day; S.ui.tab = 'journal'; document.dispatchEvent(new Event('miam')); };
@@ -149,4 +150,4 @@ function adaptive() {
     if (await ask('Nouvelle cible', `Ta cible passerait de ${fmt(S.targetFor(S.today())?.kcal)} à ${fmt(nt.kcal)} kcal par jour.`, 'Adopter')) { db.put('profile', np); S.saveTarget(nt); toast('Cible ajustée'); }
   }, ''));
 }
-export const view = () => [h('h1', null, 'Stats'), figures(), calendar(), bars(), radar(), sleepCard(), adaptive()];
+export const view = () => [h('h1', null, 'Stats'), rankRow(), figures(), calendar(), bars(), radar(), sleepCard(), adaptive()];
