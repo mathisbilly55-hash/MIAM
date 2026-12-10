@@ -1,8 +1,28 @@
 // MIAM - outils partagés par les fonctions : fichiers des membres et effacement complet d'un compte.
 import { getStore } from '@netlify/blobs';
 
-export const social = () => getStore({ name: 'social', consistency: 'strong' });
-export const journaux = () => getStore({ name: 'journaux', consistency: 'strong' });
+// Toutes les données des comptes sont gardées en Europe (Francfort), et non plus aux États-Unis (région par défaut de Netlify).
+const EU = 'eu-central-1', NAMES = ['journaux', 'social', 'codes'];
+export const store = name => getStore({ name, consistency: 'strong', region: EU });
+export const social = () => store('social');
+export const journaux = () => store('journaux');
+// Déménagement unique depuis la région par défaut (us-east-2) : chaque fichier est recopié à l'identique, la copie est vérifiée,
+// puis l'ancienne est effacée. Toutes les fonctions l'attendent avant de répondre ; s'il échoue, il recommence à la demande suivante.
+let moving = null;
+export const ready = () => moving ||= move().catch(e => { moving = null; throw e; });
+async function move() {
+  const meta = store('meta');
+  if (await meta.get('eu')) return;
+  const us = name => getStore({ name, consistency: 'strong' });
+  for (const name of NAMES) {
+    const a = us(name), b = store(name), keys = (await a.list()).blobs.map(x => x.key);
+    for (const k of keys) { const v = await a.get(k, { type: 'arrayBuffer' }); if (v !== null) await b.set(k, v, { onlyIfNew: true }); }
+    const there = new Set((await b.list()).blobs.map(x => x.key));
+    if (keys.some(k => !there.has(k))) throw new Error('copie incomplète : ' + name);
+  }
+  await meta.setJSON('eu', { at: new Date().toISOString() });
+  for (const name of NAMES) { const a = us(name); for (const x of (await a.list()).blobs) await a.delete(x.key); }
+}
 // Index des membres pour la recherche : un seul fichier, mis à jour seulement quand un nom ou un identifiant change.
 export async function indexSet(st, uid, entry) {
   for (let i = 0; i < 5; i++) {
