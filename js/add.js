@@ -11,7 +11,7 @@ import { photoField, thumb, savePhoto } from './photo.js';
 export const macroLine = n => `P ${fmt(n.p)}, G ${fmt(n.c)}, L ${fmt(n.f)} g`;
 const tags = f => [f.nutri ? 'Nutri-Score ' + f.nutri : null, f.nova ? 'NOVA ' + f.nova : null].filter(Boolean);
 export function foodRow(f, onTap, end) {
-  const sub = [f.brand || (f.src === 'ciqual' ? 'Aliment de base' : f.src === 'manual' ? 'Créé par toi' : ''), f.code].filter(Boolean).join(', ');
+  const sub = [C.impossible(f.per) ? 'Valeurs à vérifier' : '', f.brand || (f.src === 'ciqual' ? 'Aliment de base' : f.src === 'manual' ? 'Créé par toi' : ''), f.code].filter(Boolean).join(', ');
   return h('div', { class: 'food' }, h('button', { class: 'food-b', onClick: onTap }, f.recipeId ? thumb('rec-' + f.recipeId) : null, h('span', { class: 'food-t' }, h('span', { class: 'food-n' }, f.fav ? h('span', { class: 'fav', 'aria-label': 'Favori' }, '★ ') : null, f.name), sub ? h('span', { class: 'hint' }, sub) : null),
     S.noNum() ? null : h('span', { class: 'food-k' }, f.per?.kcal === null || f.per?.kcal === undefined ? '-' : fmt(f.per.kcal), h('small', null, ` kcal/100 ${f.base || 'g'}`))), end || null);
 }
@@ -36,7 +36,7 @@ export function openAdd({ meal = S.mealNow(), day = S.addDay(), focus = true, pi
       const { search } = await import('./off.js');
       const r = await search(q);
       if (input.value.trim() !== q) return;
-      box.replaceChildren(h('p', { class: 'hint pad' }, r.length ? `${r.length} produits trouvés en ligne` : 'Aucun produit trouvé en ligne.'), ...r.map(f => foodRow(f, () => fromOff(f, choose))),
+      box.replaceChildren(h('p', { class: 'hint pad' }, (r.length ? `${r.length} produits trouvés en ligne` : 'Aucun produit trouvé en ligne.') + (r.removed ? ` ${r.removed} ${r.removed > 1 ? 'écartés' : 'écarté'} : valeurs nutritionnelles impossibles.` : '')), ...r.map(f => foodRow(f, () => fromOff(f, choose))),
         btn(`Créer « ${q} »`, () => openFoodForm({ name: q }, choose), '', 'edit'), btn('Retour à mes aliments', draw, 'ghost'));
     } catch (e) { box.replaceChildren(h('p', { class: 'err' }, e.message), btn('Réessayer', online, ''), btn('Retour à mes aliments', draw, 'ghost')); }
   };
@@ -64,7 +64,8 @@ export function openAdd({ meal = S.mealNow(), day = S.addDay(), focus = true, pi
     h('div', { class: 'inline' }, input, iconBtn('scan', 'Scanner un code-barres', () => scanThen(choose), 'box')),
     h('div', { class: 'chips' }, pick ? null : h('button', { class: 'chip', onClick: () => { pop(); openQuick({ meal: m, day }); } }, icon('bolt', 16), 'Ajout rapide'), h('button', { class: 'chip', onClick: () => openFoodForm({}, choose) }, icon('edit', 16), 'Créer un aliment')), list] });
   S.loadCiqual().then(draw); draw();
-  if (focus) input.focus();
+  // Ouverte depuis un repas : pas de clavier pendant l'animation, il s'ouvre quand on touche le champ.
+  if (focus && !from) input.focus();
   return sh;
 }
 function fromOff(f, choose) {
@@ -128,6 +129,7 @@ export function openQty(food, { meal, day, entry, after, onPick } = {}) {
     const v = C.parseNum(q.value);
     if (!(v > 0) || v * units[u].g > 10000) { err.textContent = liquid ? 'Indique une quantité entre 0 et 10 L.' : 'Indique une quantité entre 0 et 10 000 ' + base + '.'; q.focus(); return; }
     const data = { qty: v, unit: units[u].name, grams: v * units[u].g };
+    if (bad && !entry) { err.textContent = 'Ces valeurs sont impossibles : corrige la fiche avant de l\'ajouter.'; return; }
     if (onPick) { sh.close(); return onPick({ foodId: food.id, name: food.name, per, ...data }); }
     if (entry) { db.put('entries', { ...entry, ...data, meal: m }); sh.close(); toast('Modifié'); return; }
     const saved = S.touchFood({ ...food, fav }, v, units[u].name);
@@ -137,6 +139,9 @@ export function openQty(food, { meal, day, entry, after, onPick } = {}) {
     toast(brief(food.name), 'Annuler', () => { db.del('entries', e.id); });
   };
   const known = !entry && db.get('foods', food.id);
+  // Valeurs impossibles (souvent une erreur sur Open Food Facts) : on le dit clairement et on propose de corriger avec l'étiquette.
+  const bad = S.noNum() ? null : C.impossible(per);
+  const fixIt = () => { sh.close(); const base = db.get('foods', food.id) || (food.src === 'ciqual' || food.recipeId ? null : { ...food, id: undefined }); if (!base) return; openFoodForm(base, saved => { if (entry) { db.put('entries', { ...entry, per: S.pickPer(saved), name: saved.name }); toast('Valeurs corrigées'); } else openQty(saved, { meal: m, day, after, onPick }); }); };
   const star = h('button', { class: 'chip' + (fav ? ' on' : ''), 'aria-pressed': String(fav), onClick: () => { fav = !fav; star.classList.toggle('on', fav); star.setAttribute('aria-pressed', String(fav)); const f = db.get('foods', food.id); if (f) db.put('foods', { ...f, fav }); else if (food.recipeId) db.put('recipes', { ...db.get('recipes', food.recipeId), fav }); } }, icon('star', 16), 'Favori');
   const ids = entry ? { ...(db.get('foods', food.id) || food), brand: entry.brand } : food;
   const aw = !entry && !S.noNum() && per.kcal !== null ? C.atwater(food.per) : null;
@@ -144,7 +149,8 @@ export function openQty(food, { meal, day, entry, after, onPick } = {}) {
   let unitSeg = null;
   const sh = sheet({ title: food.name, body: [idCard(ids),
     onPick ? null : mealSeg(m, v => { m = v; if (entry) return; const t = twin(m); if (t) { u = unitOf(t.unit); q.value = String(t.qty).replace('.', ','); wh.set(t.qty, cfg()); } cur = t; same.hidden = !cur; unitSeg?.set?.(u); drawBump(); show(); }), same, wh, q, unitSeg = units.length > 1 ? seg(units.map((x, i) => [i, x.name]), u, i => { const g = grams(); u = i; if (g) q.value = String(Math.round(g / units[i].g * 100) / 100).replace('.', ','); wh.set(C.parseNum(q.value), cfg()); drawBump(); show(); }, 'Unité') : null, bump, out, err,
-    aw?.warn && food.src !== 'recipe' ? h('p', { class: 'note' }, icon('info', 18), h('span', null, `Les calories indiquées (${fmt(food.per.kcal)}) ne collent pas aux protéines, glucides et lipides (environ ${fmt(aw.calc)}). Vérifie l'étiquette.`)) : null,
+    bad ? h('div', { class: 'note bad' }, icon('info', 18), h('span', null, h('strong', null, 'Valeurs impossibles : '), `${bad}. Recopie l'étiquette du paquet, ou choisis plutôt un aliment de base.`), h('button', { class: 'link', onClick: fixIt }, 'Corriger')) : null,
+    !bad && aw?.warn && food.src !== 'recipe' ? h('p', { class: 'note' }, icon('info', 18), h('span', null, `Les calories indiquées (${fmt(food.per.kcal)}) ne collent pas aux protéines, glucides et lipides (environ ${fmt(aw.calc)}). Vérifie l'étiquette.`)) : null,
     onPick || entry ? null : h('div', { class: 'chips' }, star, known && food.src !== 'ciqual' && !food.recipeId ? h('button', { class: 'chip', onClick: () => { sh.close(); openFoodForm(known, f => openQty(f, { meal: m, day, after })); } }, icon('edit', 16), 'Corriger la fiche') : null),
     entry ? h('div', { class: 'chips' }, h('button', { class: 'chip', onClick: () => { sh.close(); removeEntry(entry); } }, icon('trash', 16), 'Supprimer')) : null],
     foot: btn(entry ? 'Enregistrer' : onPick ? 'Ajouter à la recette' : cur ? 'Ajuster la quantité' : 'Ajouter', save, 'primary') });

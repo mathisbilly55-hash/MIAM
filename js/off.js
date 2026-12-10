@@ -1,6 +1,6 @@
 // MIAM - seul fichier qui parle à Open Food Facts (licence ODbL).
 // Limites officielles : 15 produits et 10 recherches par minute. Jamais de recherche à chaque frappe.
-import { parseNum } from './calc.js';
+import { parseNum, impossible } from './calc.js';
 import { framed } from './ui.js';
 const HOST = 'https://world.openfoodfacts.org';
 const FIELDS = 'code,product_name,product_name_fr,brands,stores,nutriments,nutriscore_grade,nutrition_grades,nova_group,serving_size,serving_quantity,quantity';
@@ -72,6 +72,8 @@ export async function search(q) {
     const j = await ask(`${HOST}/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=24&fields=${FIELDS}`);
     list = j?.products || [];
   }
-  const seen = new Set();
-  return list.map(p => toFood(p)).filter(f => f.code && f.name && !seen.has(f.id) && seen.add(f.id));
+  // Produits aux valeurs impossibles (erreurs de saisie sur Open Food Facts) : écartés de la liste.
+  const seen = new Set(), all = list.map(p => toFood(p)).filter(f => f.code && f.name && !seen.has(f.id) && seen.add(f.id)), out = all.filter(f => !impossible(f.per));
+  out.removed = all.length - out.length;
+  return out;
 }

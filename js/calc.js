@@ -100,6 +100,17 @@ export function atwater(per) {
   const ratio = v('kcal') > 0 ? gap / v('kcal') : (gap > 0 ? Infinity : 0);
   return { calc, gap, warn: gap > 20 && ratio > .15 };
 }
+// Valeurs impossibles pour 100 g : plus de 100 g de nutriments, plus de 900 kcal, ou des nutriments qui apportent
+// déjà bien plus de calories que le total annoncé (ex. 50 g de protéines pour 110 kcal). Renvoie la raison, ou null.
+export function impossible(per) {
+  if (!per) return null;
+  const v = k => Math.max(0, Number(per[k]) || 0), k = per.kcal;
+  if (['p', 'c', 'f'].some(x => v(x) > 100) || v('p') + v('c') + v('f') > 102) return 'plus de 100 g de protéines, glucides et lipides pour 100 g';
+  if (k !== null && k !== undefined && k > 900) return 'plus de 900 kcal pour 100 g';
+  const min = 4 * v('p') + 4 * Math.max(0, v('c') - v('polyols')) + 9 * v('f');
+  if (k !== null && k !== undefined && min > k * 1.3 + 20) return `les protéines, glucides et lipides indiqués font déjà ${Math.round(min)} kcal, alors que l'étiquette n'en annonce que ${Math.round(k)}`;
+  return null;
+}
 export function recipePer(items, cookedG) {
   const raw = items.reduce((a, i) => a + (Number(i.grams) || 0), 0);
   const total = cookedG > 0 ? cookedG : raw;

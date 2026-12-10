@@ -40,14 +40,32 @@ export function tick() {
   const s = ctx.createBufferSource(), g = ctx.createGain(), lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
   s.buffer = tickBuf; s.playbackRate.value = gap < 60 ? 1.06 : 1; g.gain.value = .16; s.connect(lp).connect(g).connect(ctx.destination); s.start();
 }
-// Bouchée dans la jauge : un petit croc sec et feutré, un peu différent à chaque coup.
+// Bouchée dans la jauge : un vrai « crac » croustillant, fait d'une salve de petits craquements secs
+// (comme une biscotte ou une chips qui cède sous la dent), avec un léger choc de mâchoire. Jamais deux fois le même.
 export function crunch(i = 0) {
   if (i === 0) buzz(8);
   if (!ready()) return;
-  const r = ctx.sampleRate, n = Math.round(r * .07), b = ctx.createBuffer(1, n, r), d = b.getChannelData(0);
-  for (let j = 0; j < n; j++) { const t = j / r; d[j] = (Math.random() * 2 - 1) * Math.exp(-t * 70) * (t < .012 ? 1 : .55 + .45 * Math.random()); }
-  const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain(); bp.type = 'bandpass'; bp.frequency.value = 1700 + i * 260; bp.Q.value = 1.1; g.gain.value = .32;
-  src.buffer = b; src.connect(bp).connect(g).connect(ctx.destination); src.start();
+  const r = ctx.sampleRate, len = .17, n = Math.round(r * len), b = ctx.createBuffer(1, n, r), d = b.getChannelData(0);
+  // Fond de miettes : un souffle granuleux qui retombe vite.
+  for (let j = 0; j < n; j++) { const t = j / r; d[j] = (Math.random() * 2 - 1) * .18 * Math.exp(-t * 28) * (Math.random() < .35 ? 1 : .25); }
+  // Craquements : 14 à 22 éclats très courts, serrés au début puis espacés.
+  const k = 14 + Math.floor(Math.random() * 9);
+  for (let g = 0; g < k; g++) {
+    const at = Math.round(r * len * Math.pow(Math.random(), 1.7) * .85), gl = Math.round(r * (.0008 + Math.random() * .0035)), amp = (.45 + Math.random() * .55) * (1 - at / n * .7), sgn = Math.random() < .5 ? -1 : 1;
+    for (let j = 0; j < gl && at + j < n; j++) d[at + j] += sgn * amp * (Math.random() * 2 - 1) * Math.exp(-j / gl * 4);
+  }
+  const src = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), pk = ctx.createBiquadFilter(), g = ctx.createGain(), t0 = ctx.currentTime;
+  hp.type = 'highpass'; hp.frequency.value = 900 + i * 120; pk.type = 'peaking'; pk.frequency.value = 3800 + Math.random() * 1500; pk.gain.value = 6; pk.Q.value = .9; g.gain.value = .55;
+  src.buffer = b; src.playbackRate.value = .92 + Math.random() * .16; src.connect(hp).connect(pk).connect(g).connect(ctx.destination); src.start(t0);
+  // Choc sourd des dents qui se referment.
+  tone('sine', 170, 70, .07, .09);
+}
+// Validation : deux notes nettes qui montent, comme une case cochée.
+export function valid(at = 0) {
+  buzz([12, 40, 18]);
+  if (!ready()) return;
+  tone('sine', 880, 880, .12, .13, at); tone('triangle', 880, 880, .08, .03, at);
+  tone('sine', 1320, 1320, .3, .14, at + .09); tone('sine', 2640, 2640, .18, .025, at + .09);
 }
 // Fenêtre recrachée par un bouton (true) ou aspirée dedans (false) : une bulle qui sort, ou un petit « slurp » qui descend.
 export function slurp(out) {

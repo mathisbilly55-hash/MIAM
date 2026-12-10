@@ -100,7 +100,8 @@ function entryRow(e) {
   const n = S.nutr(e);
   const L = v => `${fmt(v / 1000, 2)} L`, liq = e.base === 'ml';
   const q = e.n ? 'Ajout rapide' : `${liq && e.unit === 'ml' ? L(e.grams) : `${fmt(e.qty, 2)} ${e.unit}`}${e.unit !== 'g' && e.unit !== 'ml' && e.unit !== 'L' ? `, ${liq ? L(e.grams) : `${fmt(e.grams)} ${e.base || 'g'}`}` : ''}${e.brand && e.brand !== 'Recette' ? `, ${e.brand}` : ''}`;
-  const b = h('button', { class: 'entry-b' }, e.foodId?.startsWith('rec:') ? thumb('rec-' + e.foodId.slice(4)) : null, h('span', { class: 'food-t' }, h('span', { class: 'food-n' }, e.name), h('span', { class: 'hint' }, q)), S.noNum() ? null : h('span', { class: 'food-k' }, fmt(n.kcal)));
+  const odd = !S.noNum() && !e.n && C.impossible(e.per);
+  const b = h('button', { class: 'entry-b' }, e.foodId?.startsWith('rec:') ? thumb('rec-' + e.foodId.slice(4)) : null, h('span', { class: 'food-t' }, h('span', { class: 'food-n' }, e.name), h('span', { class: 'hint' }, q), odd ? h('span', { class: 'odd' }, icon('info', 14), 'Valeurs impossibles, touche pour corriger') : null), S.noNum() ? null : h('span', { class: 'food-k' }, fmt(n.kcal)));
   const el = swipeOut(h('div', { class: 'entry' }, b), b, () => A.removeEntry(e), () => moveEntry(e));
   b.addEventListener('click', () => A.editEntry(e));
   return el;

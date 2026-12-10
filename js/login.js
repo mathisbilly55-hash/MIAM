@@ -23,6 +23,14 @@ export function hello() {
     h('div', { class: 'hello-t' }, h('h1', null, 'Bienvenue'), h('p', null, 'Note tes repas en quelques secondes et retrouve-les sur tous tes appareils.')),
     h('div', { class: 'hello-b' }, btn('Créer un compte', () => openAuth('signup'), 'primary'), btn('Se connecter', () => openAuth('login')), btn('Continuer sans compte', () => steps(done), 'ghost'))));
 }
+// À chaque ouverture de MIAM (pas au retour d'arrière-plan) : le M se fait croquer, puis se dissipe vers le journal. Un appui l'écourte.
+export function splash() {
+  if (document.querySelector('.splash, .hello')) return;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, el = h('div', { class: 'splash', 'aria-hidden': 'true' }, h('div', { class: 'splash-l' }, bitten()));
+  const end = () => { if (el.classList.contains('out')) return; el.classList.add('out'); setTimeout(() => el.remove(), 650); };
+  el.addEventListener('pointerdown', end);
+  document.body.append(el); setTimeout(end, calm ? 350 : 1650);
+}
 function done() {
   db.saveSettings({ welcomed: true, firstUse: db.settings().firstUse || new Date().toISOString() });
   closeAll();

@@ -147,9 +147,9 @@ export function sheet({ title, body, foot, full, onClose, locked, from }) {
       stack.splice(i, 1); wrap.inert = true;
       // Ouverte depuis un bouton : la fenêtre est aspirée dedans (sauf si on l'a glissée vers le bas).
       const suck = me.from && !panel.style.transform && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (suck) { aim(); slurp(false); }
+      if (suck) { aim(); panel.classList.remove('spit'); slurp(false); }
       wrap.classList.add(suck ? 'suck' : 'out');
-      setTimeout(() => wrap.remove(), suck ? 400 : 220);
+      setTimeout(() => wrap.remove(), suck ? 280 : 220);
       (stack.at(-1)?.wrap || document.getElementById('app')).inert = false;
       if (prev?.isConnected) prev.focus({ preventScroll: true });
       onClose?.(); later();
@@ -158,8 +158,8 @@ export function sheet({ title, body, foot, full, onClose, locked, from }) {
     setFoot(...k) { footEl.replaceChildren(); fill(footEl, k); footEl.hidden = !k.length; },
     wrap, from,
   };
-  // Vecteur entre le centre de la fenêtre et le bouton qui l'a ouverte.
-  const aim = () => { const r = panel.getBoundingClientRect(); panel.style.setProperty('--gx', `${from.x - (r.left + r.width / 2)}px`); panel.style.setProperty('--gy', `${from.y - (r.top + r.height / 2)}px`); };
+  // Bulle de BD : la fenêtre grandit depuis le bouton qui l'a ouverte, et s'y referme.
+  const aim = () => { const r = panel.getBoundingClientRect(); panel.style.transformOrigin = `${Math.round(from.x - r.left)}px ${Math.round(from.y - r.top)}px`; };
   if (!locked) {
     head.append(iconBtn('close', 'Fermer', () => me.close(), 'x'));
     wrap.firstChild.addEventListener('click', () => me.close());

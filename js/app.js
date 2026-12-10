@@ -122,6 +122,8 @@ const tab = (id, label) => h('button', { class: 'tab', 'data-tab': id, onClick: 
 nav.append(tab('journal', 'Journal'), tab('stats', 'Stats'), h('div', { class: 'fab-w' }, hap(h('button', { class: 'fab', 'aria-label': 'Ajouter', onClick: () => { pop(); A.openPlus(); } }, icon('plus', 30)))), tab('foods', 'Aliments'), tab('profile', 'Profil'));
 document.getElementById('me').addEventListener('click', () => go('profile'));
 document.getElementById('rk').addEventListener('click', () => R.openRank());
+// Le logo MIAM ramène toujours au Journal du jour.
+for (const el of document.querySelectorAll('#top>img, #top>span')) { el.style.cursor = 'pointer'; el.addEventListener('click', () => { tick(); if (S.ui.day !== S.today()) S.ui.day = S.today(); go('journal'); pages.journal.scr.scrollTo({ top: 0, behavior: 'smooth' }); refresh(); }); }
 
 // Après la fermeture du clavier, l'iPhone laisse parfois toute la page décalée : on la remet en place.
 addEventListener('focusout', () => setTimeout(() => { if (!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName) && (scrollX || scrollY)) scrollTo(0, 0); }, 120));
@@ -130,6 +132,9 @@ let day0;
 function rollDay() { const t = S.today(); if (day0 && t !== day0) { if (S.ui.day === day0) S.ui.day = t; refresh(); } day0 = t; }
 (async () => {
   await db.open();
+  // Ouverture de MIAM : le logo croqué, sauf au tout premier lancement (l'accueil le montre déjà) et après une mise à jour automatique.
+  let upd = false; try { upd = !!sessionStorage.getItem('miam-upd'); sessionStorage.removeItem('miam-upd'); } catch { /* rien */ }
+  if (db.settings().welcomed && !upd && !navigator.webdriver) L.splash();
   db.purge();
   S.ui.day = day0 = S.today();
   setOn(!db.settings().mute);
@@ -157,7 +162,7 @@ function rollDay() { const t = S.today(); if (day0 && t !== day0) { if (S.ui.day
     try {
       const reg = await navigator.serviceWorker.register('./sw.js');
       const had = !!navigator.serviceWorker.controller; let once = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had || once) return; once = true; const again = () => anySheet() || document.querySelector('.hello') ? setTimeout(again, 1500) : location.reload(); again(); });
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had || once) return; once = true; const again = () => { if (anySheet() || document.querySelector('.hello')) return setTimeout(again, 1500); try { sessionStorage.setItem('miam-upd', '1'); } catch { /* rien */ } location.reload(); }; again(); });
       document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
     } catch { /* l'application fonctionne aussi sans */ }
   }
