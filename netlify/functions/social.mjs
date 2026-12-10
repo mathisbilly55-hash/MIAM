@@ -3,7 +3,7 @@
 // Un ajout crée une demande ; quand l'autre ajoute en retour, vous êtes amis et chacun voit le rang de l'autre.
 // L'administrateur voit les comptes (nom, adresse, dernière utilisation) et peut en supprimer un. Les mots de passe ne sont jamais lisibles.
 import { randomInt } from 'node:crypto';
-import { social, keys, cut, indexSet, erase } from '../lib/members.mjs';
+import { social, keys, cut, indexSet, erase, ready } from '../lib/members.mjs';
 import { admin } from '@netlify/identity';
 
 export const config = { path: '/api/social' };
@@ -91,6 +91,7 @@ async function users(st) {
 async function handle(req) {
   if (req.method !== 'POST') return no('demande', 405);
   if (!(req.headers.get('content-type') || '').includes('application/json')) return no('demande', 415);
+  await ready();
   const user = await whoIs(req);
   if (!user) return no('connexion', 401);
   const b = await req.json().catch(() => ({})), st = social();

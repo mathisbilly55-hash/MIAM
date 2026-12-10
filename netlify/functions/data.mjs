@@ -1,14 +1,13 @@
 // MIAM - sauvegarde des comptes. Chaque personne ne peut lire et écrire que ses propres fichiers.
-import { getStore } from '@netlify/blobs';
 import { admin } from '@netlify/identity';
-import { erase } from '../lib/members.mjs';
+import { erase, journaux, ready } from '../lib/members.mjs';
 
 export const config = { path: '/api/data' };
 const FILE = /^(profile|foods)\.json$|^logs\/\d{4}-\d\d\.json$|^photos\/[\w-]{1,64}\.json$/;
 const MAX = 3_000_000; // par fichier, en caractères
 const MAX_FILES = 600; // vingt ans de journal et plus de trois cents photos
 const OLD = 'https://mathisbilly55-hash.github.io'; // ancienne adresse de MIAM
-const store = () => getStore({ name: 'journaux', consistency: 'strong' });
+const store = () => journaux();
 
 async function whoIs(req) {
   const auth = req.headers.get('authorization') || '';
@@ -21,6 +20,7 @@ async function whoIs(req) {
   return /^[\w-]{8,64}$/.test(u?.id || '') ? u : null;
 }
 async function handle(req) {
+  await ready();
   const user = await whoIs(req);
   if (!user) return Response.json({ error: 'connexion' }, { status: 401 });
   const root = user.id + '/', f = new URL(req.url).searchParams.get('f'), st = store();

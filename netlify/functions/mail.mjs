@@ -1,7 +1,7 @@
 // MIAM - mails des comptes : code à 6 chiffres (création, mot de passe), alerte après un changement de mot de passe, bienvenue à la première connexion.
 // Réglages sur Netlify (Environment variables) : MAIL_USER, l'adresse Gmail qui envoie, et MAIL_PASS, son mot de passe d'application.
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { getStore } from '@netlify/blobs';
+import { store, ready } from '../lib/members.mjs';
 import { admin } from '@netlify/identity';
 import nodemailer from 'nodemailer';
 
@@ -9,7 +9,7 @@ export const config = { path: '/api/mail' };
 const OLD = 'https://mathisbilly55-hash.github.io', LIFE = 10 * 6e4, HOUR = 36e5, TRIES = 5, PER_HOUR = 5, ALL_HOUR = 60;
 const sha = s => createHash('sha256').update(s).digest('hex');
 const no = (error, status) => Response.json({ error }, { status });
-const codes = () => getStore({ name: 'codes', consistency: 'strong' });
+const codes = () => store('codes');
 
 async function find(email) {
   for (let page = 1; page <= 20; page++) {
@@ -157,6 +157,7 @@ async function welcome(req) {
 }
 async function handle(req) {
   if (req.method !== 'POST') return no('demande', 405);
+  await ready();
   const from = req.headers.get('origin');
   if (from && from !== OLD && from !== new URL(process.env.URL || req.url).origin && from !== new URL(req.url).origin) return no('origine', 403);
   if (!/^application\/json/.test(req.headers.get('content-type') || '')) return no('demande', 415);
