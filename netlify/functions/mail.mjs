@@ -121,7 +121,7 @@ async function send(email, why, name, st, key) {
   // Mot de passe oublié pour une adresse inconnue : même réponse, mais aucun mail.
   if (user || why === 'signup') {
     if (!await quota(st, now)) return no('trop', 429);
-    await post(email, letter(code, why, !!user, user?.user_metadata?.full_name || name, email));
+    await post(email, letter(code, why, !!user, user?.name || user?.userMetadata?.full_name || name, email));
   }
   return Response.json({ ok: true });
 }
@@ -136,7 +136,7 @@ async function set(email, code, password, name, st, key) {
   const user = await find(email);
   if (user) {
     await admin.updateUser(user.id, { password, confirm: true });
-    await post(email, changed(user.user_metadata?.full_name || name, email)).catch(e => console.error(e?.message));
+    await post(email, changed(user.name || user.userMetadata?.full_name || name, email)).catch(e => console.error(e?.message));
   }
   else await admin.createUser({ email, password, data: { user_metadata: { full_name: name } } });
   return Response.json({ ok: true });

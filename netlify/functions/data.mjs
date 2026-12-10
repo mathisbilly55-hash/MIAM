@@ -1,6 +1,7 @@
 // MIAM - sauvegarde des comptes. Chaque personne ne peut lire et écrire que ses propres fichiers.
 import { getStore } from '@netlify/blobs';
 import { admin } from '@netlify/identity';
+import { erase } from '../lib/members.mjs';
 
 export const config = { path: '/api/data' };
 const FILE = /^(profile|foods)\.json$|^logs\/\d{4}-\d\d\.json$|^photos\/[\w-]{1,64}\.json$/;
@@ -41,7 +42,7 @@ async function handle(req) {
     return w.modified ? Response.json({ etag: w.etag }) : Response.json({ error: 'conflit' }, { status: 409 });
   }
   if (req.method === 'DELETE' && f === null) {
-    for (const b of await mine()) await st.delete(b.key);
+    await erase(user.id); // journal, fiche d'ami, identifiant et liens
     await admin.deleteUser(user.id);
     return Response.json({ ok: true });
   }
