@@ -372,11 +372,7 @@ select.in{background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%)
 .link:disabled{opacity:.5}
 
 /* Fenêtre « Ajouter » d'un repas : une bulle de BD qui sort du bouton, puis s'y referme */
-.sheet.spit{animation:bubin .38s cubic-bezier(.2,.9,.3,1.15);overflow:hidden}.sheet.popped{animation:none}
-@keyframes bubin{0%{transform:scale(.06);opacity:0;border-radius:40px}45%{opacity:1}62%{transform:scale(1.035);border-radius:28px}80%{transform:scale(.99)}100%{transform:none}}
-.wrap.suck .sheet{animation:bubout .26s cubic-bezier(.5,0,.75,.4) forwards;overflow:hidden}.wrap.suck .scrim{opacity:0;transition:opacity .26s}
-@keyframes bubout{0%{transform:none}25%{transform:scale(1.025)}100%{transform:scale(.05);opacity:0;border-radius:40px}}
-@media (prefers-reduced-motion:reduce){.sheet.spit,.wrap.suck .sheet{animation:none}}
+.sheet.bub{animation:none;overflow:hidden}.wrap.suck .scrim{opacity:0;transition:opacity .26s}
 
 /* Frise : le numéro du jour d'aujourd'hui en orange */
 .wd.now .wn{color:var(--acc);font-weight:800}
