@@ -132,14 +132,17 @@ addEventListener('popstate', () => { guard = false; if (pending) pending = false
 addEventListener('keydown', e => { if (e.key === 'Escape' && !stack.at(-1)?.locked) stack.at(-1)?.close(); });
 export const anySheet = () => stack.length > 0;
 export function closeAll() { while (stack.length) stack.at(-1).close(); }
+// Aspiration dans le bouton (fermeture). L'ouverture joue les mêmes étapes à l'envers.
+const BUB = [{ transform: 'none', opacity: 1, offset: 0 }, { transform: 'scale(1.025)', opacity: .75, offset: .25 }, { transform: 'scale(.05)', opacity: 0, borderRadius: '40px', offset: 1 }];
 export function sheet({ title, body, foot, full, onClose, locked, from }) {
   const prev = document.activeElement;
-  const head = h('div', { class: 'sh-head' }, h('span', { class: 'grip', 'aria-hidden': 'true' }), h('h2', { tabindex: '-1' }, title));
+  // Ouverte depuis un bouton (Ajouter d'un repas) : pas de glissement pour fermer, seulement la croix, donc pas de poignée.
+  const head = h('div', { class: 'sh-head' }, from ? null : h('span', { class: 'grip', 'aria-hidden': 'true' }), h('h2', { tabindex: '-1' }, title));
   const bodyEl = h('div', { class: 'sh-body' }, body);
   const footEl = h('div', { class: 'sh-foot' }, foot);
   if (!foot) footEl.hidden = true;
   const bubble = !!from && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const panel = h('div', { class: 'sheet' + (full ? ' full' : '') + (bubble ? ' spit' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, head, bodyEl, footEl);
+  const panel = h('div', { class: 'sheet' + (full ? ' full' : '') + (bubble ? ' bub' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, head, bodyEl, footEl);
   const wrap = h('div', { class: 'wrap' }, h('div', { class: 'scrim' }), panel);
   const me = {
     locked, el: panel, body: bodyEl, foot: footEl, head,
@@ -148,7 +151,7 @@ export function sheet({ title, body, foot, full, onClose, locked, from }) {
       stack.splice(i, 1); wrap.inert = true;
       // Ouverte depuis un bouton : la fenêtre est aspirée dedans (sauf si on l'a glissée vers le bas).
       const suck = me.from && !panel.style.transform && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (suck) { aim(); panel.classList.remove('spit', 'popped'); slurp(false); }
+      if (suck) { aim(); panel.getAnimations().forEach(a => a.cancel()); panel.animate(BUB, { duration: 260, easing: 'cubic-bezier(.5,0,.75,.4)', fill: 'forwards' }); slurp(false); }
       wrap.classList.add(suck ? 'suck' : 'out');
       setTimeout(() => wrap.remove(), suck ? 280 : 220);
       (stack.at(-1)?.wrap || document.getElementById('app')).inert = false;
@@ -162,8 +165,8 @@ export function sheet({ title, body, foot, full, onClose, locked, from }) {
   // Bulle de BD : la fenêtre grandit depuis le bouton qui l'a ouverte, et s'y referme.
   // Position mesurée sans les animations en cours (offsetLeft/Top), sinon le point de départ serait faux.
   const aim = () => { const w = wrap.getBoundingClientRect(); panel.style.transformOrigin = `${Math.round(from.x - w.left - panel.offsetLeft)}px ${Math.round(from.y - w.top - panel.offsetTop)}px`; };
-  if (!locked) {
-    head.append(iconBtn('close', 'Fermer', () => me.close(), 'x'));
+  if (!locked) head.append(iconBtn('close', 'Fermer', () => me.close(), 'x'));
+  if (!locked && !from) {
     wrap.firstChild.addEventListener('click', () => me.close());
     const scrim = wrap.firstChild;
     let d = null;
@@ -197,9 +200,10 @@ export function sheet({ title, body, foot, full, onClose, locked, from }) {
   clearTimeout(toastTimer); document.getElementById('toast').replaceChildren(); // une notification ne doit pas couvrir la fenêtre qui s'ouvre
   (stack.at(-1)?.wrap || document.getElementById('app')).inert = true;
   document.body.append(wrap); stack.push(me); later();
-  // Une seule animation : la bulle est prête avant d'entrer dans la page, et à la fin elle passe en « popped » (sans animation),
-  // pour que l'entrée par le bas ne se rejoue pas.
-  if (bubble) { aim(); slurp(true); panel.addEventListener('animationend', e => { if (e.target === panel && panel.classList.contains('spit')) panel.classList.replace('spit', 'popped'); }); }
+  // Une seule animation, l'inverse exact de l'aspiration : la fenêtre sort du bouton en grandissant.
+  // La classe « bub » coupe l'entrée par le bas dès la création, et l'animation part dans la même tâche que l'ajout à la page,
+  // donc aucune image de la fenêtre entière ne s'affiche avant.
+  if (bubble) { aim(); panel.animate(BUB.map(k => ({ ...k, offset: 1 - k.offset })).reverse(), { duration: 320, easing: 'cubic-bezier(.25,.6,.5,1)', fill: 'backwards' }); slurp(true); }
   head.querySelector('h2').focus({ preventScroll: true });
   return me;
 }
