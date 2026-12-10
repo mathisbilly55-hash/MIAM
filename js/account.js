@@ -1,6 +1,6 @@
 // MIAM - comptes avec adresse mail et mot de passe (Netlify Identity). MIAM ne garde jamais le mot de passe.
 export const SITE = 'https://mon-miam.netlify.app';
-const BASE = /\.github\.io$/.test(location.hostname) ? SITE : '';
+export const BASE = /\.github\.io$/.test(location.hostname) ? SITE : '';
 const ID = BASE + '/.netlify/identity', KEY = 'miam-account';
 // Erreur dont le texte peut être montré tel quel.
 export class Known extends Error { constructor(m, code) { super(m); this.code = code; } }

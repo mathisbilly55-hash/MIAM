@@ -28,16 +28,33 @@ export function buzz(p) {
     lab.click();
   } catch { /* sans gravité */ }
 }
-// Cran d'une molette : sec et très court.
+// Cran d'une molette : un petit « toc » de bois, rond et doux (sans grésillement), à peine plus aigu quand on va vite.
 export function tick() {
-  const now = performance.now(); if (now - last < 16) return; last = now;
+  const now = performance.now(), gap = now - last; if (gap < 16) return; last = now;
   buzz(5);
   if (!ready()) return;
   if (!tickBuf) {
-    const r = ctx.sampleRate, n = Math.round(r * .014); tickBuf = ctx.createBuffer(1, n, r); const d = tickBuf.getChannelData(0);
-    for (let i = 0; i < n; i++) { const t = i / r; d[i] = (Math.sin(2 * Math.PI * 2600 * t) * .55 + Math.sin(2 * Math.PI * 1150 * t) * .35 + (Math.random() - .5) * .3) * Math.exp(-t * 420); }
+    const r = ctx.sampleRate, n = Math.round(r * .03); tickBuf = ctx.createBuffer(1, n, r); const d = tickBuf.getChannelData(0);
+    for (let i = 0; i < n; i++) { const t = i / r, a = Math.min(1, t / .0015); d[i] = a * (Math.sin(2 * Math.PI * 1250 * t) * Math.exp(-t * 260) * .7 + Math.sin(2 * Math.PI * 620 * t) * Math.exp(-t * 160) * .45 + Math.sin(2 * Math.PI * 2480 * t) * Math.exp(-t * 520) * .12); }
   }
-  const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = tickBuf; g.gain.value = .22; s.connect(g).connect(ctx.destination); s.start();
+  const s = ctx.createBufferSource(), g = ctx.createGain(), lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+  s.buffer = tickBuf; s.playbackRate.value = gap < 60 ? 1.06 : 1; g.gain.value = .16; s.connect(lp).connect(g).connect(ctx.destination); s.start();
+}
+// Bouchée dans la jauge : un petit croc sec et feutré, un peu différent à chaque coup.
+export function crunch(i = 0) {
+  if (i === 0) buzz(8);
+  if (!ready()) return;
+  const r = ctx.sampleRate, n = Math.round(r * .07), b = ctx.createBuffer(1, n, r), d = b.getChannelData(0);
+  for (let j = 0; j < n; j++) { const t = j / r; d[j] = (Math.random() * 2 - 1) * Math.exp(-t * 70) * (t < .012 ? 1 : .55 + .45 * Math.random()); }
+  const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain(); bp.type = 'bandpass'; bp.frequency.value = 1700 + i * 260; bp.Q.value = 1.1; g.gain.value = .32;
+  src.buffer = b; src.connect(bp).connect(g).connect(ctx.destination); src.start();
+}
+// Fenêtre recrachée par un bouton (true) ou aspirée dedans (false) : une bulle qui sort, ou un petit « slurp » qui descend.
+export function slurp(out) {
+  buzz(out ? 8 : 6);
+  if (!ready()) return;
+  if (out) { tone('sine', 220, 760, .16, .16); tone('sine', 1150, 1500, .06, .05, .06); return; }
+  tone('sine', 900, 240, .2, .14); tone('triangle', 520, 180, .16, .04, .03);
 }
 // Bouton : une petite bulle ronde.
 export function pop() { buzz(12); if (!ready()) return; tone('sine', 300, 820, .13, .22); tone('triangle', 1500, 1900, .05, .05, .045); }
@@ -82,6 +99,15 @@ function hiss(at, len, f0, f1, vol) {
   bp.type = 'bandpass'; bp.Q.value = 1.4; bp.frequency.setValueAtTime(f0, t); bp.frequency.exponentialRampToValueAtTime(f1, t + len);
   g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + len * .95); g.gain.linearRampToValueAtTime(0, t + len);
   src.buffer = b; src.connect(bp).connect(g).connect(ctx.destination); src.start(t);
+}
+// Évolution de rang : un souffle de lumière qui monte, des battements qui s'accélèrent, puis l'éclat.
+export function evolve() {
+  buzz([20, 600, 20, 200, 20, 120, 20, 80, 60, 300, 120]);
+  if (!ready()) return;
+  hiss(.6, 1.4, 400, 6500, .22); tone('sine', 220, 880, 1.4, .05, .6);
+  [.75, 1.1, 1.38, 1.6, 1.78, 1.9].forEach((t, k) => tone('triangle', 330 + k * 70, 300 + k * 70, .12, .07, t));
+  thud(2, .55, 6000); thud(2, .6, 260); tone('sine', 90, 45, .5, .22, 2);
+  [784, 988, 1175, 1568, 1976].forEach((f, k) => tone('sine', f, f, 1.1, .045, 2.05 + k * .05));
 }
 // Ouverture façon coffre magique : apparition, coups qui s'accélèrent, montée, éclat et fanfare.
 export function chest(p) {

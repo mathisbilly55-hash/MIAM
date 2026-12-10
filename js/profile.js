@@ -1,5 +1,5 @@
 // MIAM - onglet Profil, premier lancement, sauvegarde, rappels.
-import { h, s as svg, icon, btn, field, text, seg, toggle, row, sheet, toast, ask, fmt, giveFile, pickFile, closeAll, framed, isIOS } from './ui.js';
+import { h, s as svg, icon, iconBtn, btn, field, text, seg, toggle, row, sheet, toast, ask, fmt, giveFile, pickFile, closeAll, framed, isIOS } from './ui.js';
 export { framed };
 import * as db from './db.js';
 import * as C from './calc.js';
@@ -7,6 +7,7 @@ import * as S from './state.js';
 import * as G from './sync.js';
 import * as A from './account.js';
 import { rankTag } from './rank.js';
+import * as F from './social.js';
 import { numIn } from './wheel.js';
 import { avatar, openMyPhoto } from './photo.js';
 import { setOn, pop } from './sfx.js';
@@ -232,8 +233,16 @@ export function view() {
   const end = h('select', { class: 'in mini', 'aria-label': 'Ma journée se termine à', onChange: e => { db.saveSettings({ dayEnd: Number(e.target.value) }); S.ui.day = S.today(); redraw(); } }, [0, 1, 2, 3, 4, 5].map(x => h('option', { value: x, selected: (st.dayEnd || 0) === x }, x ? `${x} h du matin` : 'minuit')));
   const admin = A.session() ? A.isAdmin() : !!G.github();
   const g = { lose: 'Perdre', keep: 'Maintenir', gain: 'Prendre' }[p.goal || 'keep'];
-  return [h('section', { class: 'me' }, h('button', { class: 'ava-b', 'aria-label': 'Changer ma photo', onClick: openMyPhoto }, avatar(p.name, 'big'), h('span', { class: 'ava-e' }, icon('photo', 16))), h('div', null, h('h1', null, p.name || (admin && !A.session() ? 'Mathis' : 'Mon profil')), admin ? h('p', { class: 'hint' }, 'Administrateur') : null, rankTag())),
-    h('div', { class: 'rows' }, row('lock', 'Mon compte et mot de passe', A.session() ? A.session().email : 'Se connecter ou créer un compte', openAccount), row('sync', 'Sauvegarde automatique', syncText(), openSync)),
+  const ses = A.session(), fc = F.counts(), copyId = async () => { try { await navigator.clipboard.writeText(F.net.code); toast('Identifiant copié'); } catch { toast(`Ton identifiant : ${F.spaced(F.net.code)}`); } };
+  // En-tête façon profil sportif : photo, nom, identifiant à 6 chiffres, amis et demandes, loupe pour chercher un membre.
+  const idLine = ses ? F.net.code ? h('button', { class: 'me-id', onClick: copyId, 'aria-label': `Mon identifiant ${F.spaced(F.net.code)}, toucher pour copier` }, `ID ${F.spaced(F.net.code)}`, icon('copy', 14)) : h('p', { class: 'hint' }, F.net.error ? 'Identifiant indisponible pour l\'instant' : 'Identifiant en cours...')
+    : h('button', { class: 'link me-id', onClick: openAccount }, 'Crée un compte pour ajouter des amis');
+  const social = ses ? h('button', { class: 'me-c', onClick: () => F.openFriends() }, h('strong', null, fc.friends), fc.friends > 1 ? ' amis' : ' ami', h('span', { 'aria-hidden': 'true' }, ' • '), h('strong', null, fc.asked), fc.asked > 1 ? ' demandes' : ' demande', fc.asked ? h('i', { class: 'dot-n' }) : null) : null;
+  return [h('section', { class: 'me' }, h('button', { class: 'ava-b', 'aria-label': 'Changer ma photo', onClick: openMyPhoto }, avatar(p.name, 'big'), h('span', { class: 'ava-e' }, icon('photo', 16))), h('div', { class: 'me-i' }, h('h1', null, p.name || (admin && !ses ? 'Mathis' : 'Mon profil')), idLine, social, admin ? h('p', { class: 'hint' }, 'Administrateur') : null, rankTag()),
+      h('div', { class: 'me-tools' }, iconBtn('search', 'Chercher un membre', () => F.openSearch(), 'round'))),
+    h('div', { class: 'rows' }, row('users', 'Mes amis', ses ? `${fc.friends} ${fc.friends > 1 ? 'amis' : 'ami'}${fc.asked ? `, ${fc.asked} ${fc.asked > 1 ? 'demandes' : 'demande'} en attente` : ''}` : 'Avec un compte, ajoute tes amis et compare vos rangs', () => ses ? F.openFriends() : openAccount(), fc.asked ? h('span', { class: 'count' }, fc.asked) : undefined),
+      A.isAdmin() ? row('shield', 'Administrateur', 'Comptes, dernière utilisation, suppression', () => F.openAdmin()) : null),
+    h('div', { class: 'rows' }, row('lock', 'Mon compte et mot de passe', ses ? ses.email : 'Se connecter ou créer un compte', openAccount), row('sync', 'Sauvegarde automatique', syncText(), openSync)),
     h('div', { class: 'rows' }, row('profile', 'Mes informations', p.height ? `${fmt(p.height)} cm` + (S.noNum() || !S.lastKg() ? '' : `, ${fmt(S.lastKg(), 1)} kg`) : 'À compléter', openBody), row('target', 'Ma cible', !sf.canTarget ? 'Non calculée' : t && !S.noNum() ? `${g}, ${fmt(t.kcal)} kcal par jour` : t ? g : 'À calculer', openTarget), row('heart', 'Santé', sf.answered ? 'Réponses enregistrées' : 'Quelques questions pour t\'éviter les mauvais conseils', openHealth), row('clock', 'Jeûne', p.fasting && sf.canFast ? `${p.fastHours || 14} h` : 'Désactivé', openFasting), row('bell', 'Rappels', 'Dans ton calendrier', openReminders)),
     h('div', { class: 'rows' }, row('share', 'Partager MIAM', 'Envoie le lien à tes amis', openShare)),
     h('div', { class: 'rows' }, row('save', 'Copie de secours', 'Fichier, en plus', openBackup), row('search', 'Tester Open Food Facts', 'Vérifie la recherche de produits en ligne', openOffTest)),

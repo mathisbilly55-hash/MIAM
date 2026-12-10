@@ -53,7 +53,7 @@ async function enter(s) {
   A.use(s); G.forget();
   const ok = await G.settle();
   if (ok && s.name && !S.profile().name) db.put('profile', { ...S.profile(), name: s.name });
-  A.welcome();
+  A.welcome(); import('./social.js').then(m => m.sync(true));
   const end = () => { done(); toast(ok ? 'Connecté' : 'Connecté. La sauvegarde se fera dans un instant.'); };
   closeAll();
   if (ok && !S.profile().sex) steps(end); else end();

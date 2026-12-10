@@ -10,6 +10,10 @@ export const status = { durable: false, error: null };
 export const uuid = () => crypto.randomUUID ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16));
 export const onChange = fn => { listeners.add(fn); };
+// Appelé juste avant chaque écriture locale (pas lors d'une fusion venue d'un autre appareil).
+const guards = new Set();
+export const beforeWrite = fn => { guards.add(fn); };
+const guard = (store, rec, old) => { for (const g of guards) try { g(store, rec, old); } catch (e) { console.error(e); } };
 const ver = Object.fromEntries(STORES.map(s => [s, 0])), live = {};
 export const version = store => ver[store];
 const touch = store => { ver[store]++; live[store] = null; };
@@ -55,6 +59,7 @@ function stamp(prev) {
 }
 export function put(store, rec) {
   const old = rec.id ? mem[store].get(rec.id) : null;
+  guard(store, rec, old);
   const t = stamp(old?.updatedAt);
   const r = { ...rec, id: rec.id || uuid(), createdAt: rec.createdAt || old?.createdAt || t, updatedAt: t };
   delete r.deletedAt;
@@ -63,6 +68,7 @@ export function put(store, rec) {
 }
 export function del(store, id) {
   const old = mem[store].get(id); if (!old) return;
+  guard(store, null, old);
   const t = stamp(old.updatedAt), r = { ...old, deletedAt: t, updatedAt: t };
   mem[store].set(id, r); write(store, r); emit(store, r);
 }

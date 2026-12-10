@@ -2,7 +2,7 @@
 import { h, s, icon, btn, iconBtn, sheet, toast, fmt, fmtDay, cap, buzz, row, framed , swipeOut } from './ui.js';
 import { cfg } from './sync.js';
 import { reached } from './gold.js';
-import { tick } from './sfx.js';
+import { tick, crunch } from './sfx.js';
 import { thumb } from './photo.js';
 import * as db from './db.js';
 import * as C from './calc.js';
@@ -13,27 +13,59 @@ export function dayLabel(day) {
   const n = C.diffDays(S.today(), day);
   return n === 0 ? 'Aujourd\'hui' : n === -1 ? 'Hier' : n === 1 ? 'Demain' : cap(fmtDay(C.toDate(day), { weekday: 'long', day: 'numeric', month: 'long' }));
 }
-/* La barre croquée : ce qui reste est jaune, chaque repas en mange un bout. */
-export function biteBar(left, label) {
-  const W = 320, H = 34, x = Math.max(0, Math.min(1, left)) * W, r = 7.5;
-  const svg = s('svg', { class: 'bite', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': label });
-  svg.append(s('defs', null, s('clipPath', { id: 'bar-r' }, s('rect', { x: 0, y: 0, width: W, height: H, rx: 11 })),
-    s('mask', { id: 'bar-m' }, s('rect', { x: 0, y: 0, width: x, height: H, fill: '#fff' }), ...(left < 1 && left > 0 ? [1, 12, 23, 33].map((y, i) => s('circle', { cx: x + (i % 2 ? 1.5 : -.5), cy: y, r, fill: '#000' })) : []))),
-    s('rect', { x: 0, y: 0, width: W, height: H, rx: 11, class: 'bite-bg' }), s('g', { 'clip-path': 'url(#bar-r)' }, s('rect', { x: 0, y: 0, width: W, height: H, class: 'bite-fg', mask: 'url(#bar-m)' })));
-  if (left < .95 && left > 0.02) svg.append(s('circle', { cx: x + 12, cy: 9, r: 2, class: 'bite-fg' }), s('circle', { cx: x + 17, cy: 21, r: 1.4, class: 'bite-fg' }), s('circle', { cx: x + 9, cy: 27, r: 1.2, class: 'bite-fg' }));
+/* La jauge : vide et grise au réveil, elle se remplit d'orange à chaque repas, croquée bouchée après bouchée.
+   Le bout droit est coupé en biais. Quand un aliment s'ajoute, elle avance en quatre coups de mâchoire. */
+const GW = 320, GH = 34, CUT = 16, TRACK = `M11 0H${GW}L${GW - CUT} ${GH}H11A11 11 0 0 1 0 ${GH - 11}V11A11 11 0 0 1 11 0z`;
+let shown = null, gid = 0;
+// Position du front orange : la coupe en biais est suivie pour que la jauge pleine épouse le bout.
+const frontX = f => Math.max(0, Math.min(1, f)) * GW;
+function paintBar(svg, f, jaw = 0) {
+  const x = frontX(f), full = f >= .999, m = svg.querySelector('mask'), fill = svg.querySelector('.bite-fg'), cr = svg.querySelector('.bite-cr');
+  // Morsures : trois creux arrondis dans le bord avant, plus profonds quand la mâchoire se referme.
+  const r = 7 + jaw * 2.5;
+  m.replaceChildren(s('rect', { x: 0, y: 0, width: full ? GW : x, height: GH, fill: '#fff' }), ...(full || x < 4 ? [] : [6, 17, 28].map((y, i) => s('circle', { cx: x + r * .35 + (i % 2 ? 2 : 0), cy: y, r, fill: '#000' }))));
+  fill.classList.toggle('over', f > 1.001);
+  cr.replaceChildren(...(full || x < 6 || x > GW - 26 ? [] : [[10, 9, 2], [16, 22, 1.5], [7, 28, 1.2]].map(([dx, y, rr]) => s('circle', { cx: x + dx + jaw * 4, cy: y - jaw * 3, r: rr }))));
+}
+export function biteBar(fill, label, key = '') {
+  const id = 'g' + (++gid), svg = s('svg', { class: 'bite', viewBox: `0 0 ${GW} ${GH}`, role: 'img', 'aria-label': label });
+  svg.append(s('defs', null, s('clipPath', { id: id + 'c' }, s('path', { d: TRACK })), s('mask', { id: id + 'm' })),
+    s('path', { d: TRACK, class: 'bite-bg' }), s('g', { 'clip-path': `url(#${id}c)` }, s('rect', { x: 0, y: 0, width: GW, height: GH, class: 'bite-fg', mask: `url(#${id}m)` })), s('g', { class: 'bite-cr' }));
+  // Un nouvel affichage pendant l'animation la reprend là où elle en est, sans la recommencer.
+  if (shown?.key === key && shown.run && Math.abs(shown.to - fill) < .002) { shown.svg = svg; paintBar(svg, shown.f); return svg; }
+  const from = shown?.key === key ? shown.f : fill;
+  shown = { key, f: from, to: fill, svg, run: false };
+  paintBar(svg, from);
+  if (Math.abs(fill - from) > .002 && !matchMedia('(prefers-reduced-motion: reduce)').matches) chomp(from, fill);
+  else shown.f = fill;
   return svg;
+}
+// Quatre bouchées : la jauge avance d'un coup sec, la mâchoire se referme, une miette tombe, puis une courte pause.
+function chomp(a, b) {
+  const up = b > a, n = up ? 4 : 1, len = up ? 1700 : 450, t0 = performance.now(), me = shown; let k = -1;
+  me.run = true;
+  const step = now => {
+    if (shown !== me) return;
+    const svg = me.svg;
+    const p = Math.min(1, (now - t0) / len), i = Math.min(n - 1, Math.floor(p * n)), u = p * n - i;
+    const e = up ? (i + Math.min(1, u / .35) ** .6) / n : 1 - (1 - p) ** 3, f = a + (b - a) * e, jaw = up ? Math.max(0, 1 - Math.abs(u - .3) / .3) : 0;
+    if (up && i !== k) { k = i; crunch(i); }
+    me.f = f; paintBar(svg, f, jaw);
+    if (p < 1) requestAnimationFrame(step); else { me.f = b; me.run = false; paintBar(svg, b); }
+  };
+  requestAnimationFrame(step);
 }
 // La jauge est toujours là. Sans cible personnelle, elle suit le repère des étiquettes européennes (2 000 kcal) ;
 // sans chiffres ou sans cible possible, elle avance avec les repas notés.
 const REF = 2000;
-function mealBar(day) { const n = S.MEALS.filter(m => S.entriesOf(day, m[0]).length).length; return biteBar(n / 4, `${n} repas notés sur 4`); }
+function mealBar(day) { const n = S.MEALS.filter(m => S.entriesOf(day, m[0]).length).length; return biteBar(n / 4, `${n} repas notés sur 4`, day); }
 function hero(day) {
   const t = S.totals(day), tg = S.targetFor(day);
   if (S.noNum()) { const n = S.entriesOf(day).length; return h('section', { class: 'hero' }, h('p', { class: 'hero-t' }, n ? `${n} ${n > 1 ? 'aliments notés' : 'aliment noté'}` : 'Rien de noté pour l\'instant'), mealBar(day)); }
-  if (!tg) return h('section', { class: 'hero' }, h('p', { class: 'hero-n' }, fmt(t.kcal)), h('p', { class: 'hero-t' }, 'kcal notées', S.safe().canTarget ? h('span', null, `repère général : ${fmt(REF)}`) : null), S.safe().canTarget ? biteBar(1 - t.kcal / REF, `${fmt(t.kcal)} kcal notées, repère général de ${fmt(REF)} kcal`) : mealBar(day), macroRow(t, null), S.safe().canTarget ? btn('Calculer ma cible', () => import('./profile.js').then(m => m.openBody()), '', 'target') : null);
+  if (!tg) return h('section', { class: 'hero' }, h('p', { class: 'hero-n' }, fmt(t.kcal)), h('p', { class: 'hero-t' }, 'kcal notées', S.safe().canTarget ? h('span', null, `repère général : ${fmt(REF)}`) : null), S.safe().canTarget ? biteBar(t.kcal / REF, `${fmt(t.kcal)} kcal notées, repère général de ${fmt(REF)} kcal`, day) : mealBar(day), macroRow(t, null), S.safe().canTarget ? btn('Calculer ma cible', () => import('./profile.js').then(m => m.openBody()), '', 'target') : null);
   const left = Math.round(tg.kcal - t.kcal);
   const label = left >= 0 ? `Il reste ${fmt(left)} kcal sur ${fmt(tg.kcal)}` : `${fmt(-left)} kcal au-dessus de la cible de ${fmt(tg.kcal)}`;
-  return h('section', { class: 'hero' }, h('p', { class: 'hero-n' + (left < 0 ? ' over' : '') }, (left < 0 ? '+' : '') + fmt(Math.abs(left))), h('p', { class: 'hero-t' }, left >= 0 ? 'kcal restantes' : 'kcal au-dessus de ta cible', h('span', null, `${fmt(t.kcal)} sur ${fmt(tg.kcal)}`)), biteBar(left / tg.kcal, label), macroRow(t, tg));
+  return h('section', { class: 'hero' }, h('p', { class: 'hero-n' + (left < 0 ? ' over' : '') }, (left < 0 ? '+' : '') + fmt(Math.abs(left))), h('p', { class: 'hero-t' }, left >= 0 ? 'kcal restantes' : 'kcal au-dessus de ta cible', h('span', null, `${fmt(t.kcal)} sur ${fmt(tg.kcal)}`)), biteBar(t.kcal / tg.kcal, label, day), macroRow(t, tg));
 }
 function macroRow(t, tg) {
   return h('div', { class: 'macros' }, [['p', 'Protéines'], ['c', 'Glucides'], ['f', 'Lipides']].map(([k, n]) => h('div', { class: 'macro m-' + k + (reached(t, tg, k) ? ' gold' : '') }, h('p', null, n), h('p', { class: 'mv' }, h('span', null, fmt(t[k])), t.missing[k] ? '*' : null, h('small', null, tg ? ` / ${fmt(tg[k])} g` : ' g')), tg ? h('div', { class: 'bar' }, h('i', { style: { width: Math.min(100, t[k] / Math.max(1, tg[k]) * 100) + '%' } })) : null)),
@@ -66,7 +98,8 @@ function openFast(f) {
 /* ---------- Lignes du journal ---------- */
 function entryRow(e) {
   const n = S.nutr(e);
-  const q = e.n ? 'Ajout rapide' : `${fmt(e.qty, 2)} ${e.unit}${e.unit !== 'g' && e.unit !== 'ml' ? `, ${fmt(e.grams)} ${e.base || 'g'}` : ''}${e.brand && e.brand !== 'Recette' ? `, ${e.brand}` : ''}`;
+  const L = v => `${fmt(v / 1000, 2)} L`, liq = e.base === 'ml';
+  const q = e.n ? 'Ajout rapide' : `${liq && e.unit === 'ml' ? L(e.grams) : `${fmt(e.qty, 2)} ${e.unit}`}${e.unit !== 'g' && e.unit !== 'ml' && e.unit !== 'L' ? `, ${liq ? L(e.grams) : `${fmt(e.grams)} ${e.base || 'g'}`}` : ''}${e.brand && e.brand !== 'Recette' ? `, ${e.brand}` : ''}`;
   const b = h('button', { class: 'entry-b' }, e.foodId?.startsWith('rec:') ? thumb('rec-' + e.foodId.slice(4)) : null, h('span', { class: 'food-t' }, h('span', { class: 'food-n' }, e.name), h('span', { class: 'hint' }, q)), S.noNum() ? null : h('span', { class: 'food-k' }, fmt(n.kcal)));
   const el = swipeOut(h('div', { class: 'entry' }, b), b, () => A.removeEntry(e), () => moveEntry(e));
   b.addEventListener('click', () => A.editEntry(e));
@@ -84,7 +117,7 @@ function mealCard([id, name], day) {
   const list = S.entriesOf(day, id), n = C.sum(list.map(S.nutr)), yd = C.addDays(day, -1), y = list.length ? [] : S.entriesOf(yd, id);
   return h('section', { class: 'card meal' }, h('header', null, h('h2', null, name), list.length ? [S.noNum() ? null : h('span', { class: 'meal-k' }, fmt(n.kcal), h('small', null, ' kcal')), iconBtn('dots', `Options : ${name}`, () => mealMenu(id, name, list))] : null),
     list.length && !S.noNum() ? h('p', { class: 'hint meal-m' }, A.macroLine(n)) : null, list.map(entryRow),
-    h('div', { class: 'meal-f' }, h('button', { class: 'link', onClick: () => A.openAdd({ meal: id, day }) }, icon('plus', 18), 'Ajouter'), y.length ? h('button', { class: 'link dim', onClick: () => A.copyEntries(y, id, day) }, icon('copy', 18), day === S.today() ? 'Copier hier' : 'Copier la veille') : null));
+    h('div', { class: 'meal-f' }, h('button', { class: 'link', onClick: e => { const r = e.currentTarget.getBoundingClientRect(); A.openAdd({ meal: id, day, from: { x: r.left + r.width / 2, y: r.top + r.height / 2 } }); } }, icon('plus', 18), 'Ajouter'), y.length ? h('button', { class: 'link dim', onClick: () => A.copyEntries(y, id, day) }, icon('copy', 18), day === S.today() ? 'Copier hier' : 'Copier la veille') : null));
 }
 function banner(day) {
   const st = db.settings(), y = C.addDays(S.today(), -1);

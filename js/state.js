@@ -2,7 +2,7 @@
 import * as db from './db.js';
 import * as C from './calc.js';
 
-export const VERSION = '2.1.0';
+export const VERSION = '2.2.0';
 export const GITHUB = 'mathisbilly55-hash';
 export const MEALS = [['pdj', 'Petit-déjeuner'], ['dej', 'Déjeuner'], ['din', 'Dîner'], ['col', 'Collation']];
 export const mealName = id => MEALS.find(m => m[0] === id)?.[1] || 'Repas';
@@ -48,14 +48,14 @@ const kcalOf = e => Number(e.n ? e.n.kcal : (e.per?.kcal ?? 0) * (e.grams || 0) 
 export const dayKcal = (d, l = entriesOf(d)) => l.reduce((a, e) => a + kcalOf(e), 0);
 export const kcalByDay = memo(['entries'], () => { const m = new Map(); for (const [d, l] of byDay()) m.set(d, dayKcal(d, l)); return m; });
 
-// Calories respectées : entre 80 % et 105 % de la cible. Une journée à peine notée ne compte donc pas.
-// En mode sans chiffres, seul compte le fait d'avoir noté quelque chose.
-export function kept(day) {
-  if (!entriesOf(day).length) return false;
-  if (noNum()) return true;
-  const t = targetFor(day), k = kcalByDay().get(day) || 0;
-  return !!t && k >= .8 * t.kcal && k <= 1.05 * t.kcal;
+// État d'une journée : calories respectées (au plus la cible), dépassées, ou simplement notées (sans cible ou sans chiffres).
+// Rien de noté : aucun état.
+export function calState(day) {
+  if (!entriesOf(day).length) return null;
+  const t = noNum() ? null : targetFor(day);
+  return !t ? 'noted' : (kcalByDay().get(day) || 0) <= t.kcal ? 'ok' : 'over';
 }
+export const kept = day => { const s = calState(day); return s === 'ok' || (s === 'noted' && noNum()); };
 let order = Date.now();
 export function addEntry(e) { return db.put('entries', { order: ++order, ...e }); }
 
@@ -64,7 +64,9 @@ let ciqual = null, loading = null, ciqMap = new Map();
 export const ciqualState = { n: 0, error: null };
 export function loadCiqual() {
   return loading ||= fetch('./data/ciqual.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(j => {
-    ciqual = j.rows.map(r => ({ id: 'ciq:' + r[0], name: r[1], brand: '', src: 'ciqual', base: 'g',
+    // Boissons, laits, jus et soupes : notés en litres.
+    const dry = /poudre|moulu|feuille|déshydrat|lyophilis|cube|tablette|concentré sucré/i, wet = r => (r[2] === 1 || /^(lait|jus|nectar|soupe|velouté|bouillon|smoothie|boisson|eau|sirop|soda|bière|vin|cidre)\b/i.test(r[1])) && !dry.test(r[1]);
+    ciqual = j.rows.map(r => ({ id: 'ciq:' + r[0], name: r[1], brand: '', src: 'ciqual', base: wet(r) ? 'ml' : 'g',
       per: { kcal: r[3], p: r[4], c: r[5], sugars: r[6], f: r[7], sat: r[8], fiber: r[9], salt: r[10], alcohol: r[11], polyols: r[12] } }));
     ciqMap = new Map(ciqual.map(f => [f.id, f]));
     ciqualState.n = ciqual.length; ciqualState.error = null;

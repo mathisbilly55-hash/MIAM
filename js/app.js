@@ -11,7 +11,8 @@ import * as P from './profile.js';
 import * as L from './login.js';
 import { avatar } from './photo.js';
 import { check as gold } from './gold.js';
-import { watch } from './rank.js';
+import * as R from './rank.js';
+import * as Soc from './social.js';
 import { tick, pop, setOn } from './sfx.js';
 
 const TABS = ['journal', 'stats', 'foods', 'profile'], NAMES = { journal: 'Journal', stats: 'Stats', foods: 'Aliments', profile: 'Profil' };
@@ -49,9 +50,23 @@ function render() {
   queued = false;
   for (const id of TABS) pages[id].dirty = true;
   paint(S.ui.tab);
-  try { watch(); } catch (e) { console.error(e); }
+  try { R.watch(); } catch (e) { console.error(e); }
   if (cur !== S.ui.tab) slideTo(S.ui.tab, cur !== null);
-  face();
+  face(); rankHead(); tabCount();
+}
+// Demandes d'amis en attente : un petit nombre sur l'onglet Profil.
+function tabCount() {
+  const n = Soc.counts().asked, t = document.querySelector('[data-tab=profile]'); let b = t.querySelector('.tab-n');
+  if (!n) return b?.remove();
+  if (!b) { b = h('span', { class: 'tab-n' }); t.append(b); } b.textContent = n; t.setAttribute('aria-label', `Profil, ${n} ${n > 1 ? 'demandes' : 'demande'} d'ami`);
+}
+// En haut à droite : le badge du rang actuel (Fer grisé tant qu'aucun rang n'est atteint).
+function rankHead() {
+  const b = document.getElementById('rk'), on = R.on();
+  b.hidden = !on; if (!on) return;
+  const st = R.state(), key = st.r + ':' + db.version('settings');
+  if (b.dataset.k === key) return; b.dataset.k = key;
+  b.replaceChildren(R.badge(Math.max(st.r, 0), 34, st.r < 0)); b.setAttribute('aria-label', st.r >= 0 ? `Mon rang : ${R.RANKS[st.r][1]}` : 'Mon rang : Unranked');
 }
 const refresh = () => { if (!queued) { queued = true; requestAnimationFrame(render); } };
 document.addEventListener('miam', refresh);
@@ -106,6 +121,7 @@ addEventListener('click', e => { if (e.timeStamp - ate < 350 && e.isTrusted && e
 const tab = (id, label) => h('button', { class: 'tab', 'data-tab': id, onClick: () => { if (S.ui.tab !== id) return go(id, true); pages[id].scr.scrollTo({ top: 0, behavior: 'smooth' }); if (id === 'journal' && S.ui.day !== S.today()) { S.ui.day = S.today(); refresh(); } } }, icon(id, 24), h('span', null, label));
 nav.append(tab('journal', 'Journal'), tab('stats', 'Stats'), h('div', { class: 'fab-w' }, hap(h('button', { class: 'fab', 'aria-label': 'Ajouter', onClick: () => { pop(); A.openPlus(); } }, icon('plus', 30)))), tab('foods', 'Aliments'), tab('profile', 'Profil'));
 document.getElementById('me').addEventListener('click', () => go('profile'));
+document.getElementById('rk').addEventListener('click', () => R.openRank());
 
 // Après la fermeture du clavier, l'iPhone laisse parfois toute la page décalée : on la remet en place.
 addEventListener('focusout', () => setTimeout(() => { if (!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName) && (scrollX || scrollY)) scrollTo(0, 0); }, 120));
@@ -122,7 +138,7 @@ function rollDay() { const t = S.today(); if (day0 && t !== day0) { if (S.ui.day
   main.replaceChildren(track);
   db.onChange(st => { if (st === 'quiet') return; if (st === 'write-error') toast('Enregistrement impossible. Libère de la place sur l\'appareil et sauvegarde tes données.'); refresh(); });
   const badge = document.getElementById('sync');
-  const mark = () => { const on = !!G.cfg(), e = G.state.error; badge.className = e ? 'bad' : G.state.busy ? 'busy' : ''; badge.hidden = !on; badge.replaceChildren(icon('sync', 18), e ? 'Non sauvegardé' : G.state.busy ? '' : G.state.dirty ? '' : 'Sauvegardé'); badge.setAttribute('aria-label', P.syncText()); };
+  const mark = () => { const e = !!(G.cfg() && G.state.error); badge.className = e ? 'bad' : ''; badge.hidden = !e; badge.replaceChildren(...(e ? [icon('sync', 18), 'Non sauvegardé'] : [])); badge.setAttribute('aria-label', P.syncText()); };
   badge.addEventListener('click', P.openSync); mark();
   db.onChange(st => { if (st === 'settings') mark(); });
   G.onState(() => { mark(); if (S.ui.tab === 'profile' && !anySheet()) refresh(); });
@@ -134,6 +150,7 @@ function rollDay() { const t = S.today(); if (day0 && t !== day0) { if (S.ui.day
   G.start();
   L.fromMail();
   if (!P.framed) setTimeout(() => import('./account.js').then(m => m.welcome()), 4000);
+  if (!P.framed) { const amis = () => import('./social.js').then(m => m.sync()); setTimeout(amis, 2500); setInterval(() => { if (!document.hidden) amis(); }, 10 * 6e4); document.addEventListener('visibilitychange', () => { if (!document.hidden) amis(); }); }
   setInterval(() => { J.tickFast(); rollDay(); }, 20000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { rollDay(); J.tickFast(); } });
   if ('serviceWorker' in navigator && !P.framed) {

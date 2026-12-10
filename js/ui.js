@@ -1,5 +1,5 @@
 // MIAM - briques d'interface. Aucun texte externe n'est jamais interprété comme du HTML.
-import { buzz, tick } from './sfx.js';
+import { buzz, tick, slurp } from './sfx.js';
 // Vrai dans l'aperçu Claude, où caméra, téléchargements et accès en ligne sont bloqués.
 export const framed = (() => { try { return window.top !== window; } catch { return true; } })();
 const SVG = 'http://www.w3.org/2000/svg';
@@ -28,7 +28,7 @@ const ICONS = {
   down: 'M6 9l6 6 6-6',
   keys: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M18 10h.01M8 14h8', photo: 'M4 8h3.500l1.500-2.500h6L16.500 8H20v11H4zM12 16.500a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400z', sound: 'M4 10v4h3l5 4V6L7 10zM15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11',
   journal: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', stats: 'M5 20V12M12 20V5M19 20v-6', foods: 'M12 7c-3-2.4-7-.8-7 4.2C5 16 8.500 20 10.500 20c.7 0 .9-.4 1.500-.4s.8.4 1.500.4C15.500 20 19 16 19 11.200 19 6.200 15 4.600 12 7zM12 7c0-2 1-3.500 3-4',
-  profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500c.8-4 3.700-6 7.500-6s6.700 2 7.500 6', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7',
+  profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500c.8-4 3.700-6 7.500-6s6.700 2 7.500 6', users: 'M9 11a3.6 3.6 0 1 0 0-7.2A3.6 3.6 0 0 0 9 11zM2.5 20c.6-3.600 3.200-5.500 6.500-5.500s5.900 1.900 6.500 5.500M15.500 4.200a3.400 3.400 0 0 1 0 6.600M18 14.800c2 .7 3.200 2.400 3.500 5.200', shield: 'M12 3l7.500 3v5.500c0 4.600-3.100 8.200-7.500 9.500-4.400-1.300-7.500-4.900-7.500-9.500V6zM9 12l2 2 4-4', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7',
   scan: 'M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3M8 9v6M11 9v6M13.500 9v6M16 9v6', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4.500 4.500', moon: 'M20 14.5A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z', sun: 'M12 16.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M5 19l1.400-1.400M17.600 6.400L19 5', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', water: 'M12 3.500c3.500 4.200 6 7.300 6 10.500a6 6 0 0 1-12 0c0-3.200 2.500-6.300 6-10.500z',
   weight: 'M4 8h16l-1.500 12h-13zM8.500 8a3.500 3.500 0 0 1 7 0M12 8l1.500-2', star: 'M12 3.800l2.500 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z', trash: 'M5 7h14M9 7V4.500h6V7M7 7l1 13h8l1-13', check: 'M5 12.500l4.500 4.500L19 7.500', dots: 'M6 12h.01M12 12h.01M18 12h.01',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2', torch: 'M8 3h8v4l-2 3v11h-4V10L8 7zM8 7h8', edit: 'M4 20l1-4L16 5l3 3L8 19z', share: 'M12 15V4M8 7.500L12 3.500l4 4M6 12H5v8h14v-8h-1', save: 'M12 4v11M8 11.500l4 4 4-4M5 20h14', sync: 'M20 7v5h-5M4 17v-5h5M19 12a7.500 7.500 0 0 0-13-4.500M5 12a7.500 7.500 0 0 0 13 4.500', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3', heart: 'M12 20S4 15 4 9.300A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.300C20 15 12 20 12 20z', bell: 'M6 17V11a6 6 0 0 1 12 0v6l1.500 1.500h-15zM10 21h4', target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.500M12 7.500h.01', eye: 'M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',
@@ -132,7 +132,7 @@ addEventListener('popstate', () => { guard = false; if (pending) pending = false
 addEventListener('keydown', e => { if (e.key === 'Escape' && !stack.at(-1)?.locked) stack.at(-1)?.close(); });
 export const anySheet = () => stack.length > 0;
 export function closeAll() { while (stack.length) stack.at(-1).close(); }
-export function sheet({ title, body, foot, full, onClose, locked }) {
+export function sheet({ title, body, foot, full, onClose, locked, from }) {
   const prev = document.activeElement;
   const head = h('div', { class: 'sh-head' }, h('span', { class: 'grip', 'aria-hidden': 'true' }), h('h2', { tabindex: '-1' }, title));
   const bodyEl = h('div', { class: 'sh-body' }, body);
@@ -144,16 +144,22 @@ export function sheet({ title, body, foot, full, onClose, locked }) {
     locked, el: panel, body: bodyEl, foot: footEl, head,
     close() {
       const i = stack.indexOf(me); if (i < 0) return;
-      stack.splice(i, 1); wrap.classList.add('out'); wrap.inert = true;
-      setTimeout(() => wrap.remove(), 220);
+      stack.splice(i, 1); wrap.inert = true;
+      // Ouverte depuis un bouton : la fenêtre est aspirée dedans (sauf si on l'a glissée vers le bas).
+      const suck = me.from && !panel.style.transform && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (suck) { aim(); slurp(false); }
+      wrap.classList.add(suck ? 'suck' : 'out');
+      setTimeout(() => wrap.remove(), suck ? 400 : 220);
       (stack.at(-1)?.wrap || document.getElementById('app')).inert = false;
       if (prev?.isConnected) prev.focus({ preventScroll: true });
       onClose?.(); later();
     },
     setBody(...k) { bodyEl.replaceChildren(); fill(bodyEl, k); },
     setFoot(...k) { footEl.replaceChildren(); fill(footEl, k); footEl.hidden = !k.length; },
-    wrap,
+    wrap, from,
   };
+  // Vecteur entre le centre de la fenêtre et le bouton qui l'a ouverte.
+  const aim = () => { const r = panel.getBoundingClientRect(); panel.style.setProperty('--gx', `${from.x - (r.left + r.width / 2)}px`); panel.style.setProperty('--gy', `${from.y - (r.top + r.height / 2)}px`); };
   if (!locked) {
     head.append(iconBtn('close', 'Fermer', () => me.close(), 'x'));
     wrap.firstChild.addEventListener('click', () => me.close());
@@ -189,6 +195,7 @@ export function sheet({ title, body, foot, full, onClose, locked }) {
   clearTimeout(toastTimer); document.getElementById('toast').replaceChildren(); // une notification ne doit pas couvrir la fenêtre qui s'ouvre
   (stack.at(-1)?.wrap || document.getElementById('app')).inert = true;
   document.body.append(wrap); stack.push(me); later();
+  if (from && !matchMedia('(prefers-reduced-motion: reduce)').matches) { aim(); panel.classList.add('spit'); slurp(true); panel.addEventListener('animationend', () => panel.classList.remove('spit'), { once: true }); }
   head.querySelector('h2').focus({ preventScroll: true });
   return me;
 }

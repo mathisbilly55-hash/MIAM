@@ -7,23 +7,40 @@ import { rankRow } from './rank.js';
 import * as A from './add.js';
 
 const go = day => { S.ui.day = day; S.ui.tab = 'journal'; document.dispatchEvent(new Event('miam')); };
-function status(day, kcal) {
-  if (!S.isClosed(day)) return kcal.has(day) ? 'part' : 'none';
-  return !S.noNum() && S.kept(day) ? 'near' : 'done';
-}
+// Calendrier : il suit la période choisie en haut (semaine, mois ou année).
+const CW = { ok: 'calories respectées', over: 'calories dépassées', noted: 'repas notés', none: 'rien de noté', fut: 'à venir' };
+const monday = d => C.addDays(d, -((C.toDate(d).getDay() + 6) % 7));
 function calendar() {
-  const t = S.today(), m = S.ui.month || t.slice(0, 7), [Y, M] = m.split('-').map(Number), n = new Date(Y, M, 0).getDate(), lead = (new Date(Y, M - 1, 1).getDay() + 6) % 7, kcal = S.kcalByDay();
-  const move = d => { const x = new Date(Y, M - 1 + d, 1); S.ui.month = C.dayStr(x).slice(0, 7); document.dispatchEvent(new Event('miam')); };
-  const cells = Array.from({ length: n }, (_, i) => {
-    const day = `${m}-${C.pad(i + 1)}`, fut = day > t, st = fut ? 'fut' : status(day, kcal);
-    const words = { near: 'clôturée, calories respectées', done: 'clôturée', part: 'commencée', none: 'sans saisie', fut: 'à venir' }[st];
-    return h('button', { class: `cell c-${st}${day === t ? ' now' : ''}`, disabled: fut, 'aria-label': `${i + 1} ${fmtDay(C.toDate(day), { month: 'long' })} : ${words}`, onClick: () => go(day) }, h('span', null, i + 1), st === 'near' ? icon('check', 14) : null);
-  });
-  const past = Array.from({ length: n }, (_, i) => `${m}-${C.pad(i + 1)}`).filter(d => d <= t), done = past.filter(S.isClosed), near = done.filter(d => status(d, kcal) === 'near');
-  return h('section', { class: 'card' }, h('header', { class: 'cal-h' }, iconBtn('left', 'Mois précédent', () => move(-1)), h('h2', null, cap(fmtDay(new Date(Y, M - 1, 1), { month: 'long', year: 'numeric' }))), iconBtn('right', 'Mois suivant', () => move(1))),
-    h('div', { class: 'cal' }, ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => h('span', { class: 'cal-d', 'aria-hidden': 'true' }, x)), Array.from({ length: lead }, () => h('span')), cells),
-    h('p', { class: 'legend' }, S.noNum() ? null : h('span', null, h('i', { class: 'k c-near' }, icon('check', 10)), 'calories respectées'), h('span', null, h('i', { class: 'k c-done' }), 'clôturée'), h('span', null, h('i', { class: 'k c-part' }), 'commencée')),
-    past.length ? h('p', { class: 'hint' }, `${done.length} ${done.length > 1 ? 'jours clôturés' : 'jour clôturé'} sur ${past.length}` + (S.noNum() || !done.length ? '.' : `, dont ${near.length} avec les calories respectées.`)) : null);
+  const t = S.today(), p = S.ui.period, ref = S.ui.calRef || t, R = C.toDate(ref), nums = !S.noNum();
+  const move = k => { S.ui.calRef = p === 'week' ? C.addDays(ref, 7 * k) : p === 'month' ? C.dayStr(new Date(R.getFullYear(), R.getMonth() + k, 1)) : C.dayStr(new Date(R.getFullYear() + k, 0, 1)); redraw(); };
+  const stOf = d => d > t ? 'fut' : S.calState(d) || 'none';
+  const cell = (d, n) => { const st = stOf(d); return h('button', { class: `cell c-${st}${d === t ? ' now' : ''}`, disabled: st === 'fut', 'aria-label': `${long(d)} : ${CW[st]}`, onClick: () => go(d) }, h('span', null, n), st === 'ok' ? icon('check', 14) : null); };
+  const head = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => h('span', { class: 'cal-d', 'aria-hidden': 'true' }, x));
+  const monthDays = (y, m) => Array.from({ length: new Date(y, m + 1, 0).getDate() }, (_, i) => C.dayStr(new Date(y, m, i + 1)));
+  let title, grid, range, first;
+  if (p === 'week') {
+    const m0 = monday(ref); range = Array.from({ length: 7 }, (_, i) => C.addDays(m0, i)); first = m0;
+    const a = C.toDate(range[0]), b = C.toDate(range[6]);
+    title = a.getMonth() === b.getMonth() ? `Semaine du ${a.getDate()} au ${b.getDate()} ${fmtDay(b, { month: 'long' })}` : `Semaine du ${a.getDate()} ${fmtDay(a, { month: 'short' })} au ${b.getDate()} ${fmtDay(b, { month: 'short' })}`;
+    grid = h('div', { class: 'cal' }, head, range.map(d => cell(d, C.toDate(d).getDate())));
+  } else if (p === 'month') {
+    const y = R.getFullYear(), m = R.getMonth(); range = monthDays(y, m); first = range[0];
+    title = cap(fmtDay(new Date(y, m, 1), { month: 'long', year: 'numeric' }));
+    grid = h('div', { class: 'cal' }, head, Array.from({ length: (new Date(y, m, 1).getDay() + 6) % 7 }, () => h('span')), range.map(d => cell(d, C.toDate(d).getDate())));
+  } else {
+    const y = R.getFullYear(); range = []; first = `${y}-01-01`; title = String(y);
+    grid = h('div', { class: 'cal-y' }, Array.from({ length: 12 }, (_, m) => {
+      const l = monthDays(y, m); range.push(...l);
+      return h('button', { class: 'cal-m', disabled: l[0] > t, 'aria-label': `${cap(fmtDay(new Date(y, m, 1), { month: 'long' }))} : ouvrir le mois`, onClick: () => { S.ui.period = 'month'; S.ui.calRef = l[0]; redraw(); } },
+        h('h3', null, cap(fmtDay(new Date(y, m, 1), { month: 'short' }).replace('.', ''))), h('span', { class: 'cal mini' }, Array.from({ length: (new Date(y, m, 1).getDay() + 6) % 7 }, () => h('i')), l.map(d => h('i', { class: `c-${stOf(d)}${d === t ? ' now' : ''}` }))));
+    }));
+  }
+  const past = range.filter(d => d <= t), noted = past.filter(d => S.calState(d)), ok = noted.filter(d => S.calState(d) === 'ok'), over = noted.filter(d => S.calState(d) === 'over');
+  const k = n => `${n} ${n > 1 ? 'jours' : 'jour'}`;
+  return h('section', { class: 'card' }, h('header', { class: 'cal-h' }, iconBtn('left', 'Période précédente', () => move(-1)), h('h2', null, title), iconBtn('right', 'Période suivante', () => move(1), first > t ? 'off' : '')),
+    grid,
+    h('p', { class: 'legend' }, nums ? [h('span', null, h('i', { class: 'k c-ok' }, icon('check', 10)), 'calories respectées'), h('span', null, h('i', { class: 'k c-over' }), 'calories dépassées')] : null, h('span', null, h('i', { class: 'k c-noted' }), nums ? 'notée, sans cible' : 'repas notés')),
+    past.length ? h('p', { class: 'hint' }, noted.length ? `${k(noted.length)} ${noted.length > 1 ? 'notés' : 'noté'} sur ${past.length}` + (nums && (ok.length || over.length) ? `, dont ${ok.length} avec les calories respectées et ${over.length} au-dessus.` : '.') : 'Rien de noté sur cette période.') : null);
 }
 /* ---------- Période commune à toute la page ---------- */
 const SPAN = { week: [7, '7 jours'], month: [30, '30 jours'], year: [12, '12 mois'] };
