@@ -13,7 +13,7 @@ import { avatar } from './photo.js';
 import { check as gold } from './gold.js';
 import * as R from './rank.js';
 import * as Soc from './social.js';
-import { tick, pop, setOn } from './sfx.js';
+import { tick, pop, setOn, setVib } from './sfx.js';
 
 const TABS = ['journal', 'stats', 'foods', 'profile'], NAMES = { journal: 'Journal', stats: 'Stats', foods: 'Aliments', profile: 'Profil' };
 const VIEWS = { journal: J.view, stats: St.view, foods: F.view, profile: P.view };
@@ -137,7 +137,7 @@ function rollDay() { const t = S.today(); if (day0 && t !== day0) { if (S.ui.day
   if (db.settings().welcomed && !upd && !navigator.webdriver) L.splash();
   db.purge();
   S.ui.day = day0 = S.today();
-  setOn(!db.settings().mute);
+  setOn(!db.settings().mute); setVib(!db.settings().noVib);
   gold(true);
   db.onChange(st => { if (['entries', 'targets', 'profile', 'merged', 'days'].includes(st)) try { gold(st === 'merged'); } catch (e) { console.error(e); } });
   main.replaceChildren(track);

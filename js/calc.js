@@ -60,11 +60,11 @@ export function computeTarget(p, kg, day) {
   if (goal === 'lose') {
     if (tdee <= floor) { goal = 'keep'; notes.push('floorOff'); }
     else {
-      const raw = tdee * (1 - Math.min(Math.max(rate, .10), .20));
+      const raw = tdee * (1 - Math.min(Math.max(rate, .05), .25));
       kcal = Math.min(tdee, Math.max(raw, floor));
       if (raw < floor) notes.push('floor');
     }
-  } else if (goal === 'gain') kcal = tdee * (1 + Math.min(Math.max(rate, .05), .15));
+  } else if (goal === 'gain') kcal = tdee * (1 + Math.min(Math.max(rate, .03), .20));
   if (s.medical) notes.push('medical');
   return { goal, mb, theory, tdee, floor, kcal, ...macros(kcal, kg, p.height, p.prot || 1.2, notes), fiber: 25, notes };
 }

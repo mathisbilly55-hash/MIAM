@@ -138,7 +138,8 @@ export function sheet({ title, body, foot, full, onClose, locked, from }) {
   const bodyEl = h('div', { class: 'sh-body' }, body);
   const footEl = h('div', { class: 'sh-foot' }, foot);
   if (!foot) footEl.hidden = true;
-  const panel = h('div', { class: 'sheet' + (full ? ' full' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, head, bodyEl, footEl);
+  const bubble = !!from && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const panel = h('div', { class: 'sheet' + (full ? ' full' : '') + (bubble ? ' spit' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, head, bodyEl, footEl);
   const wrap = h('div', { class: 'wrap' }, h('div', { class: 'scrim' }), panel);
   const me = {
     locked, el: panel, body: bodyEl, foot: footEl, head,
@@ -147,7 +148,7 @@ export function sheet({ title, body, foot, full, onClose, locked, from }) {
       stack.splice(i, 1); wrap.inert = true;
       // Ouverte depuis un bouton : la fenêtre est aspirée dedans (sauf si on l'a glissée vers le bas).
       const suck = me.from && !panel.style.transform && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (suck) { aim(); panel.classList.remove('spit'); slurp(false); }
+      if (suck) { aim(); panel.classList.remove('spit', 'popped'); slurp(false); }
       wrap.classList.add(suck ? 'suck' : 'out');
       setTimeout(() => wrap.remove(), suck ? 280 : 220);
       (stack.at(-1)?.wrap || document.getElementById('app')).inert = false;
@@ -159,7 +160,8 @@ export function sheet({ title, body, foot, full, onClose, locked, from }) {
     wrap, from,
   };
   // Bulle de BD : la fenêtre grandit depuis le bouton qui l'a ouverte, et s'y referme.
-  const aim = () => { const r = panel.getBoundingClientRect(); panel.style.transformOrigin = `${Math.round(from.x - r.left)}px ${Math.round(from.y - r.top)}px`; };
+  // Position mesurée sans les animations en cours (offsetLeft/Top), sinon le point de départ serait faux.
+  const aim = () => { const w = wrap.getBoundingClientRect(); panel.style.transformOrigin = `${Math.round(from.x - w.left - panel.offsetLeft)}px ${Math.round(from.y - w.top - panel.offsetTop)}px`; };
   if (!locked) {
     head.append(iconBtn('close', 'Fermer', () => me.close(), 'x'));
     wrap.firstChild.addEventListener('click', () => me.close());
@@ -195,7 +197,9 @@ export function sheet({ title, body, foot, full, onClose, locked, from }) {
   clearTimeout(toastTimer); document.getElementById('toast').replaceChildren(); // une notification ne doit pas couvrir la fenêtre qui s'ouvre
   (stack.at(-1)?.wrap || document.getElementById('app')).inert = true;
   document.body.append(wrap); stack.push(me); later();
-  if (from && !matchMedia('(prefers-reduced-motion: reduce)').matches) { aim(); panel.classList.add('spit'); slurp(true); panel.addEventListener('animationend', () => panel.classList.remove('spit'), { once: true }); }
+  // Une seule animation : la bulle est prête avant d'entrer dans la page, et à la fin elle passe en « popped » (sans animation),
+  // pour que l'entrée par le bas ne se rejoue pas.
+  if (bubble) { aim(); slurp(true); panel.addEventListener('animationend', e => { if (e.target === panel && panel.classList.contains('spit')) panel.classList.replace('spit', 'popped'); }); }
   head.querySelector('h2').focus({ preventScroll: true });
   return me;
 }

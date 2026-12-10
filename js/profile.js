@@ -10,7 +10,7 @@ import { rankTag } from './rank.js';
 import * as F from './social.js';
 import { numIn } from './wheel.js';
 import { avatar, openMyPhoto } from './photo.js';
-import { setOn, pop } from './sfx.js';
+import { setOn, setVib, pop, buzz } from './sfx.js';
 import { openAccount, openAuth } from './login.js';
 
 const redraw = () => document.dispatchEvent(new Event('miam'));
@@ -57,9 +57,24 @@ function targetForm(p) {
   const show = () => {
     const t = cur();
     if (t.none) return box.replaceChildren(h('p', { class: 'lead' }, NONE[t.none]));
-    box.replaceChildren(...(S.noNum() ? [h('p', { class: 'lead' }, 'Mode sans chiffres actif : la cible reste cachée.')] : [h('p', { class: 'rk' }, fmt(t.kcal), h('small', null, ' kcal par jour')), h('p', { class: 'hint' }, `Protéines ${fmt(t.p)} g, glucides ${fmt(t.c)} g, lipides ${fmt(t.f)} g`), h('p', { class: 'hint' }, `Estimation : ${fmt(t.mb)} kcal au repos, ${fmt(t.tdee)} kcal avec ton activité.`)]), ...t.notes.map(n => h('p', { class: 'note' }, icon('info', 18), h('span', null, NOTES[n]))));
+    box.replaceChildren(...(S.noNum() ? [h('p', { class: 'lead' }, 'Mode sans chiffres actif : la cible reste cachée.')] : [h('p', { class: 'rk' }, fmt(t.kcal), h('small', null, ' kcal par jour')), h('p', { class: 'hint' }, `Protéines ${fmt(t.p)} g, glucides ${fmt(t.c)} g, lipides ${fmt(t.f)} g`), t.goal !== 'keep' ? h('p', { class: 'hint' }, t.goal === 'lose' ? `Déficit : ${fmt(t.tdee - t.kcal)} kcal par jour` : `Surplus : ${fmt(t.kcal - t.tdee)} kcal par jour`) : null, h('p', { class: 'hint' }, `Estimation : ${fmt(t.mb)} kcal au repos, ${fmt(t.tdee)} kcal avec ton activité.`)]), ...t.notes.map(n => h('p', { class: 'note' }, icon('info', 18), h('span', null, NOTES[n]))));
   };
-  const drawRates = () => { rates.replaceChildren(); if (d.goal === 'keep') return; const o = d.goal === 'lose' ? [10, 15, 20] : [5, 10, 15]; if (!o.includes(d.rate)) d.rate = 15; if (d.goal === 'lose' && !sf.canLose) return; rates.append(h('div', { class: 'field' }, h('span', { class: 'lab' }, 'Rythme'), seg(o.map(x => [x, `${x} %`]), d.rate, v => { d.rate = v; show(); }, 'Rythme'))); };
+  // Rythme : trois choix courants, et « + » pour régler son propre pourcentage (de 5 à 25 % pour perdre, de 3 à 20 % pour prendre).
+  const RANGE = { lose: [5, 25], gain: [3, 20] };
+  const drawRates = () => {
+    rates.replaceChildren(); if (d.goal === 'keep' || (d.goal === 'lose' && !sf.canLose)) return;
+    const base = d.goal === 'lose' ? [10, 15, 20] : [5, 10, 15], [lo, hi] = RANGE[d.goal];
+    if (!(d.rate >= lo && d.rate <= hi)) d.rate = base[1];
+    const o = base.includes(d.rate) ? base : [...base, d.rate].sort((a, b) => a - b);
+    rates.append(h('div', { class: 'field' }, h('span', { class: 'lab' }, d.goal === 'lose' ? 'Déficit' : 'Surplus'), h('div', { class: 'inline rate' }, seg(o.map(x => [x, `${x} %`]), d.rate, v => { d.rate = v; show(); }, 'Rythme'), iconBtn('plus', 'Choisir mon pourcentage', customRate, 'box'))));
+  };
+  const customRate = () => {
+    const [lo, hi] = RANGE[d.goal], n = numIn(d.rate, { w: { i: 2, u: '%' } }), out = h('p', { class: 'hint' });
+    const tell = () => { const v = Math.round(C.parseNum(n.value) || 0); if (v < lo || v > hi) { out.textContent = `Entre ${lo} et ${hi} %.`; return; } const t = C.computeTarget({ ...p, ...d, rate: v }, S.lastKg(), S.today()); out.textContent = t.none ? '' : `Soit ${fmt(Math.abs(t.tdee - t.kcal))} kcal par jour ${d.goal === 'lose' ? 'en moins' : 'en plus'}, cible de ${fmt(t.kcal)} kcal.` + (t.notes.includes('floor') ? ' Le minimum conseillé limite ce déficit.' : ''); };
+    n.addEventListener('input', tell); tell();
+    const sh = sheet({ title: d.goal === 'lose' ? 'Mon déficit' : 'Mon surplus', body: [field('Pourcentage de ta dépense du jour', n, d.goal === 'lose' ? '15 % est un bon rythme. Au-delà de 20 %, la perte est plus dure à tenir.' : '10 % suffit en général.'), out],
+      foot: btn('Utiliser ce pourcentage', () => { const v = Math.round(C.parseNum(n.value) || 0); if (v < lo || v > hi) return tell(); d.rate = v; sh.close(); drawRates(); show(); }, 'primary') });
+  };
   const prot = seg([[.83, '0,83'], [1.2, '1,2'], [1.6, '1,6'], [2, '2,0']], d.prot, v => { d.prot = v; show(); }, 'Protéines');
   drawRates(); show();
   return { el: [h('div', { class: 'field' }, h('span', { class: 'lab' }, 'Objectif'), seg([['lose', 'Perdre'], ['keep', 'Maintenir'], ['gain', 'Prendre']], d.goal, v => { d.goal = v; drawRates(); show(); }, 'Objectif')), rates, h('div', { class: 'field' }, h('span', { class: 'lab' }, 'Protéines, en g par kg'), prot, h('p', { class: 'hint' }, '1,2 convient à la plupart. 1,6 avec de la musculation.')), box], read: () => ({ d, t: cur() }) };
@@ -80,7 +95,15 @@ export function openTarget() {
 function openManual(p, t) {
   const cur = S.targetFor(S.today()) || t, k = numIn(Math.round(cur.kcal), { w: { i: 4, u: 'kcal' } }), [a, b, c] = ['p', 'c', 'f'].map(x => numIn(Math.round(cur[x]), { w: { i: 3, u: 'g' } })), err = h('p', { class: 'err', role: 'alert' });
   const min = Math.round(S.safe().canLose ? Math.min(t.tdee, t.floor) : t.tdee);
-  const sh = sheet({ title: 'Ajuster ma cible', body: [field('Calories par jour', k, `Minimum ${fmt(min)} kcal.`), h('div', { class: 'grid3' }, field('Protéines (g)', a), field('Glucides (g)', b), field('Lipides (g)', c)), err], foot: btn('Enregistrer', () => {
+  // Les protéines, glucides et lipides suivent automatiquement les calories (même règle que la cible calculée). On peut ensuite les retoucher.
+  const follow = () => {
+    const v = C.parseNum(k.value); if (!(v > 0)) return;
+    const kg = S.lastKg(), m = kg && p.height ? C.macros(v, kg, p.height, p.prot || 1.2) : { p: cur.p * v / cur.kcal, c: cur.c * v / cur.kcal, f: cur.f * v / cur.kcal };
+    [[a, m.p], [b, m.c], [c, m.f]].forEach(([el, x]) => { el.value = String(Math.max(0, Math.round(x))); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); });
+    err.textContent = '';
+  };
+  k.addEventListener('input', follow);
+  const sh = sheet({ title: 'Ajuster ma cible', body: [field('Calories par jour', k, `Minimum ${fmt(min)} kcal. Les protéines, glucides et lipides suivent tout seuls.`), h('div', { class: 'grid3' }, field('Protéines (g)', a), field('Glucides (g)', b), field('Lipides (g)', c)), h('p', { class: 'hint' }, 'Tu peux ensuite les retoucher un par un.'), err], foot: btn('Enregistrer', () => {
     const v = [k, a, b, c].map(x => C.parseNum(x.value));
     if (v.some(x => x === null || x < 0)) { err.textContent = 'Remplis tous les champs.'; return; }
     if (v[0] < min || v[0] > 7000) { err.textContent = `Les calories doivent être entre ${fmt(min)} et 7 000.`; return; }
@@ -254,7 +277,7 @@ export function view() {
     h('div', { class: 'rows' }, row('profile', 'Mes informations', p.height ? `${fmt(p.height)} cm` + (S.noNum() || !S.lastKg() ? '' : `, ${fmt(S.lastKg(), 1)} kg`) : 'À compléter', openBody), row('target', 'Ma cible', !sf.canTarget ? 'Non calculée' : t && !S.noNum() ? `${g}, ${fmt(t.kcal)} kcal par jour` : t ? g : 'À calculer', openTarget), row('heart', 'Santé', sf.answered ? 'Réponses enregistrées' : 'Quelques questions pour t\'éviter les mauvais conseils', openHealth), row('clock', 'Jeûne', p.fasting && sf.canFast ? `${p.fastHours || 14} h` : 'Désactivé', openFasting), row('bell', 'Rappels', 'Dans ton calendrier', openReminders)),
     h('div', { class: 'rows' }, row('share', 'Partager MIAM', 'Envoie le lien à tes amis', openShare)),
     h('div', { class: 'rows' }, row('save', 'Copie de secours', 'Fichier, en plus', openBackup), row('search', 'Tester Open Food Facts', 'Vérifie la recherche de produits en ligne', openOffTest)),
-    h('div', { class: 'rows' }, h('div', { class: 'row theme' }, h('span', { class: 'row-i' }, icon('sun')), h('span', { class: 'row-t' }, 'Thème'), seg([['dark', 'Sombre'], ['light', 'Clair'], ['auto', 'Auto']], window.miamTheme.get(), v => { window.miamTheme.set(v); redraw(); }, 'Thème'), themeHours()), toggle('Sons et vibrations', !st.mute, v => { db.saveSettings({ mute: !v }); setOn(v); if (v) setTimeout(pop, 60); }), toggle('Mode sans chiffres', S.noNum(), v => db.put('profile', { ...S.profile(), noNumbers: v }), 'Cache les calories, les macros et le poids'), h('div', { class: 'row' }, h('span', { class: 'row-t' }, 'Ma journée se termine à'), end)),
+    h('div', { class: 'rows' }, h('div', { class: 'row theme' }, h('span', { class: 'row-i' }, icon('sun')), h('span', { class: 'row-t' }, 'Thème'), seg([['dark', 'Sombre'], ['light', 'Clair'], ['auto', 'Auto']], window.miamTheme.get(), v => { window.miamTheme.set(v); redraw(); }, 'Thème'), themeHours()), toggle('Sons', !st.mute, v => { db.saveSettings({ mute: !v }); setOn(v); if (v) setTimeout(pop, 60); }, 'Coupés aussi quand l\'iPhone est en silencieux'), toggle('Vibrations', !st.noVib, v => { db.saveSettings({ noVib: !v }); setVib(v); if (v) buzz(15); }, 'Gardées même sans le son'), toggle('Mode sans chiffres', S.noNum(), v => db.put('profile', { ...S.profile(), noNumbers: v }), 'Cache les calories, les macros et le poids'), h('div', { class: 'row' }, h('span', { class: 'row-t' }, 'Ma journée se termine à'), end)),
     h('div', { class: 'rows' }, row('lock', 'Vie privée', null, openPrivacy), row('info', 'À propos', `MIAM ${S.VERSION}`, openAbout), A.session() ? null : row('trash', 'Effacer toutes mes données', null, wipe))];
 }
 

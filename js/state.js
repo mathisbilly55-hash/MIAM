@@ -2,7 +2,7 @@
 import * as db from './db.js';
 import * as C from './calc.js';
 
-export const VERSION = '2.3.0';
+export const VERSION = '2.4.0';
 export const GITHUB = 'mathisbilly55-hash';
 export const MEALS = [['pdj', 'Petit-déjeuner'], ['dej', 'Déjeuner'], ['din', 'Dîner'], ['col', 'Collation']];
 export const mealName = id => MEALS.find(m => m[0] === id)?.[1] || 'Repas';

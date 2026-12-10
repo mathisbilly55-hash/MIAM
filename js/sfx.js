@@ -1,6 +1,8 @@
 // MIAM - petits sons et vibrations. Les sons sont fabriqués ici, aucun fichier n'est téléchargé.
-let on = true, ctx = null, tickBuf = null, last = 0, lab = null;
+let on = true, vib = true, ctx = null, tickBuf = null, last = 0, lab = null, lastBuzz = 0;
+// Sons et vibrations se règlent séparément : sans le son (ou iPhone en silencieux), les vibrations restent.
 export const setOn = v => { on = v; };
+export const setVib = v => { vib = v; };
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 // Le son n'est permis qu'après un premier appui. « ambient » : ne coupe pas la musique et respecte le bouton silence.
 function wake() {
@@ -19,8 +21,11 @@ function tone(type, f0, f1, len, vol, at = 0) {
   o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + len + .02);
 }
 // L'iPhone n'a pas de vibration pour les sites. Ses versions 17.4 à 26.4 acceptaient ce contournement, les suivantes l'ignorent.
+// Sur iPhone, Safari n'a pas d'API de vibration : seul le basculement d'un interrupteur (input switch) fait vibrer,
+// et seulement pendant un vrai appui (Safari l'exige depuis iOS 18). Hors appui (défilement, minuteur), rien ne se passe.
 export function buzz(p) {
-  if (!on) return;
+  if (!vib) return;
+  const now = performance.now(); if (now - lastBuzz < 45) return; lastBuzz = now;
   try {
     if (navigator.vibrate) { navigator.vibrate(p); return; }
     if (!IOS) return;
@@ -28,6 +33,8 @@ export function buzz(p) {
     lab.click();
   } catch { /* sans gravité */ }
 }
+// Chaque appui sur un bouton donne un petit retour, même sans le son.
+addEventListener('click', e => { if (e.isTrusted && e.target.closest?.('button, [role=tab], [role=radio], a, summary, .row, .entry-b')) buzz(8); }, true);
 // Cran d'une molette : un petit « toc » de bois, rond et doux (sans grésillement), à peine plus aigu quand on va vite.
 export function tick() {
   const now = performance.now(), gap = now - last; if (gap < 16) return; last = now;
